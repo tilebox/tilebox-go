@@ -213,13 +213,11 @@ func (t *TaskRunner) ExecuteTask(ctx context.Context, task *workflowsv1.Task) (*
 		if executionContext != nil {
 			progressUpdates = executionContext.getProgressUpdates()
 		}
-		failedTask := workflowsv1.TaskFailedRequest_builder{
-			TaskId:           task.GetId(),
-			Display:          failedTaskDisplay(task.GetDisplay(), err),
-			WasWorkflowError: true,
-			ProgressUpdates:  progressUpdates,
-		}.Build()
-		return workflowsv1.ExecuteTaskResponse_builder{FailedTask: failedTask}.Build(), nil
+		failure := &TaskExecutionError{Err: err, ProgressUpdates: progressUpdates}
+		if errors.Is(err, ErrTaskInterrupted) {
+			return nil, failure
+		}
+		return workflowsv1.ExecuteTaskResponse_builder{FailedTask: failedTaskFromError(task, failure)}.Build(), nil
 	}
 
 	computedTask := workflowsv1.ComputedTask_builder{

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `workflows`: Polling runners count executor errors and failed results against the task's retry limit. Custom executors that stop work for shutdown or local cancellation should return or wrap `ErrTaskInterrupted` instead of returning a generic error or setting `WasWorkflowError` to false.
+
 ## [0.20.1] - 2026-11-16
 
 ### Added

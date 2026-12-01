@@ -3,6 +3,8 @@ package workflows
 import (
 	"bytes"
 	"context"
+	"fmt"
+	"io"
 	"log/slog"
 	"strings"
 	"testing"
@@ -273,7 +275,7 @@ func TestPollingTaskRunnerRetriesTaskFailedRequestErrorOnceAsWorkflowFailure(t *
 
 	require.Len(t, service.taskFailedRequests, 2)
 	assert.Equal(t, "user defined display", service.taskFailedRequests[0].GetDisplay())
-	assert.False(t, service.taskFailedRequests[0].GetWasWorkflowError())
+	assert.True(t, service.taskFailedRequests[0].GetWasWorkflowError())
 	assert.Equal(t, progressUpdates, service.taskFailedRequests[0].GetProgressUpdates())
 	assert.NotContains(t, service.taskFailedRequests[1].GetDisplay(), "user defined display")
 	assert.Contains(t, service.taskFailedRequests[1].GetDisplay(), "invalid failed task request")
@@ -353,7 +355,32 @@ func TestPollingTaskRunnerResetsTaskFailedAfterMaxRetryableErrors(t *testing.T) 
 	assert.Equal(t, 1, strings.Count(logs.String(), "level=ERROR"))
 }
 
+func TestPollingTaskRunnerReportsExecutorErrors(t *testing.T) {
+	for _, tc := range []struct {
+		err    error
+		counts bool
+	}{
+		{io.ErrUnexpectedEOF, true},
+		{context.Canceled, true}, // A canceled worker RPC need not mean the runner stopped.
+		{fmt.Errorf("shutdown: %w", ErrTaskInterrupted), false},
+	} {
+		t.Run(tc.err.Error(), func(t *testing.T) {
+			task := workflowsv1.Task_builder{Id: tileboxv1.NewUUID(uuid.New()), Lease: workflowsv1.TaskLease_builder{
+				Lease: durationpb.New(time.Minute), RecommendedWaitUntilNextExtension: durationpb.New(time.Minute),
+			}.Build()}.Build()
+			service := &requestErrorTaskService{nextTask: task, taskFailedErrors: []error{connect.NewError(connect.CodeInvalidArgument, "invalid display")}}
+			runner := NewPollingTaskRunner(service, "default", &failedResponseExecutor{err: tc.err}, slog.Default())
+			require.NoError(t, runner.RunAll(t.Context()))
+			require.Len(t, service.taskFailedRequests, 2)
+			for _, report := range service.taskFailedRequests {
+				assert.Equal(t, tc.counts, report.GetWasWorkflowError())
+			}
+		})
+	}
+}
+
 type failedResponseExecutor struct {
+	err          error
 	response     *workflowsv1.ExecuteTaskResponse
 	identifiers  []*workflowsv1.TaskIdentifier
 	executedTask *workflowsv1.Task
@@ -370,7 +397,35 @@ func (e *failedResponseExecutor) TaskIdentifiers() []*workflowsv1.TaskIdentifier
 
 func (e *failedResponseExecutor) ExecuteTask(_ context.Context, task *workflowsv1.Task) (*workflowsv1.ExecuteTaskResponse, error) {
 	e.executedTask = proto.CloneOf(task)
-	return e.response, nil
+	return e.response, e.err
+}
+
+func TestPollingTaskRunnerReportsCancellationOnce(t *testing.T) {
+	for _, interrupt := range []bool{false, true} {
+		t.Run(fmt.Sprintf("explicit_interrupt=%t", interrupt), func(t *testing.T) {
+			taskID := uuid.New()
+			service := &requestErrorTaskService{nextTask: workflowsv1.Task_builder{
+				Id: tileboxv1.NewUUID(taskID), Lease: workflowsv1.TaskLease_builder{
+					Lease: durationpb.New(time.Minute), RecommendedWaitUntilNextExtension: durationpb.New(time.Minute),
+				}.Build(),
+			}.Build()}
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			started := make(chan struct{})
+			runner := NewPollingTaskRunner(service, "default", &blockingComputedResponseExecutor{executionStarted: started, finishExecution: ctx.Done()}, nil)
+			done := make(chan error, 1)
+			go func() { done <- runner.RunAll(ctx) }()
+			<-started
+			if interrupt {
+				require.NoError(t, runner.InterruptActiveTask(t.Context()))
+			}
+			cancel()
+			require.NoError(t, <-done)
+			require.Len(t, service.taskFailedRequests, 1)
+			assert.Equal(t, taskID, service.taskFailedRequests[0].GetTaskId().AsUUID())
+			assert.False(t, service.taskFailedRequests[0].GetWasWorkflowError())
+		})
+	}
 }
 
 type blockingComputedResponseExecutor struct {
@@ -385,10 +440,10 @@ func (e *blockingComputedResponseExecutor) TaskIdentifiers() []*workflowsv1.Task
 	}
 }
 
-func (e *blockingComputedResponseExecutor) ExecuteTask(context.Context, *workflowsv1.Task) (*workflowsv1.ExecuteTaskResponse, error) {
+func (e *blockingComputedResponseExecutor) ExecuteTask(ctx context.Context, _ *workflowsv1.Task) (*workflowsv1.ExecuteTaskResponse, error) {
 	close(e.executionStarted)
 	<-e.finishExecution
-	return e.response, nil
+	return e.response, ctx.Err()
 }
 
 type requestErrorTaskService struct {
@@ -422,7 +477,10 @@ func (s *requestErrorTaskService) NextTask(_ context.Context, computedTask *work
 	return workflowsv1.NextTaskResponse_builder{}.Build(), nil
 }
 
-func (s *requestErrorTaskService) TaskFailed(_ context.Context, taskID uuid.UUID, display string, wasWorkflowError bool, progressUpdates []*workflowsv1.Progress) (*workflowsv1.TaskStateResponse, error) {
+func (s *requestErrorTaskService) TaskFailed(ctx context.Context, taskID uuid.UUID, display string, wasWorkflowError bool, progressUpdates []*workflowsv1.Progress) (*workflowsv1.TaskStateResponse, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	s.taskFailedRequests = append(s.taskFailedRequests, workflowsv1.TaskFailedRequest_builder{
 		TaskId:           tileboxv1.NewUUID(taskID),
 		Display:          display,
