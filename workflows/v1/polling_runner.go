@@ -18,9 +18,14 @@ import (
 	workflowsv1 "github.com/tilebox/tilebox-go/protogen/workflows/v1"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 )
 
 const maxTaskFailedRetries = 3
+
+// ErrTaskInterrupted means the executor stopped the task for shutdown or local
+// cancellation. The scheduler requeues it without counting a failed attempt.
+var ErrTaskInterrupted = errors.New("task interrupted")
 
 // TaskExecutor is responsible for actually executing a task and keeping track of which tasks can be executed.
 type TaskExecutor interface {
@@ -29,6 +34,8 @@ type TaskExecutor interface {
 	// APIs, download artifacts, or start runtimes.
 	TaskIdentifiers() []*workflowsv1.TaskIdentifier
 
+	// Errors and failed results count against the task's retry limit. Return
+	// ErrTaskInterrupted (or wrap it) only when deliberately interrupting work.
 	ExecuteTask(ctx context.Context, task *workflowsv1.Task) (*workflowsv1.ExecuteTaskResponse, error)
 }
 
@@ -102,19 +109,26 @@ func (r *PollingTaskRunner) HasActiveTask() bool {
 }
 
 func (r *PollingTaskRunner) InterruptActiveTask(ctx context.Context) error {
-	r.activeMu.Lock()
-	activeTask := r.activeTask
-	cancelLease := r.cancelActiveLease
-	if cancelLease != nil {
-		cancelLease()
-	}
-	r.activeMu.Unlock()
-
+	activeTask := r.takeActiveTask()
 	if activeTask == nil || activeTask.GetId() == nil || activeTask.GetId().AsUUID() == uuid.Nil {
 		return nil
 	}
 	_, err := r.service.TaskFailed(ctx, activeTask.GetId().AsUUID(), activeTask.GetDisplay(), false, nil)
 	return err
+}
+
+// The executor and InterruptActiveTask can finish at the same time. Whoever
+// takes the task reports its outcome; the other caller has nothing to report.
+func (r *PollingTaskRunner) takeActiveTask() *workflowsv1.Task {
+	r.activeMu.Lock()
+	defer r.activeMu.Unlock()
+	activeTask := r.activeTask
+	if r.cancelActiveLease != nil {
+		r.cancelActiveLease()
+	}
+	r.activeTask = nil
+	r.cancelActiveLease = nil
+	return activeTask
 }
 
 func (r *PollingTaskRunner) run(ctx context.Context, stopWhenIdling bool) error {
@@ -124,6 +138,19 @@ func (r *PollingTaskRunner) run(ctx context.Context, stopWhenIdling bool) error 
 	// that is currently executing or whose result is pending. When no task result is pending,
 	// it is reset to the main runner context so callers never have to handle a nil context.
 	currentTaskLogContext := ctx
+	defer func() {
+		if ctx.Err() == nil || pending.result == nil {
+			return
+		}
+		// The run has stopped, but Tilebox still needs the last task's result.
+		reportCtx, cancel := context.WithTimeout(context.WithoutCancel(currentTaskLogContext), time.Second)
+		defer cancel()
+		if pending.hasFailureToReport() {
+			r.reportPendingFailure(reportCtx, currentTaskLogContext, pending)
+		} else {
+			r.reportPendingComputed(reportCtx, currentTaskLogContext, pending, nil)
+		}
+	}()
 
 	for {
 		if err := ctx.Err(); err != nil {
@@ -267,17 +294,27 @@ func (r *PollingTaskRunner) run(ctx context.Context, stopWhenIdling bool) error 
 			}
 
 			response, err := r.executeTask(ctx, task)
-			if err != nil {
-				pending = pendingReport{
-					result: workflowsv1.ExecuteTaskResponse_builder{FailedTask: r.failedTaskFromError(task, err)}.Build(),
-				}
-				continue
+			if r.takeActiveTask() == nil {
+				continue // InterruptActiveTask took this task.
 			}
-			if response.GetFailedTask() == nil && response.GetComputedTask() == nil {
-				pending = pendingReport{
-					result: workflowsv1.ExecuteTaskResponse_builder{FailedTask: r.failedTaskFromError(task, errors.New("executor returned neither computed nor failed task"))}.Build(),
+			if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
+				err = errors.Join(ErrTaskInterrupted, err)
+			}
+			if err == nil && response.GetFailedTask() == nil && response.GetComputedTask() == nil {
+				err = errors.New("executor returned neither computed nor failed task")
+			}
+			if err != nil {
+				failed := failedTaskFromError(task, err)
+				if failed.GetWasWorkflowError() && ctx.Err() == nil {
+					r.logger.ErrorContext(currentTaskLogContext, "task execution failed", slog.String("error", err.Error()))
 				}
-				continue
+				response = workflowsv1.ExecuteTaskResponse_builder{FailedTask: failed}.Build()
+			} else if failed := response.GetFailedTask(); failed != nil && !failed.GetWasWorkflowError() {
+				// Older workers also return false for setup errors. Only an explicit
+				// interruption should put a task back without using a retry.
+				failed = proto.CloneOf(failed)
+				failed.SetWasWorkflowError(true)
+				response = workflowsv1.ExecuteTaskResponse_builder{FailedTask: failed}.Build()
 			}
 			pending = pendingReport{
 				result: response,
@@ -315,28 +352,20 @@ func (r *PollingTaskRunner) executeTask(ctx context.Context, task *workflowsv1.T
 		task.GetLease().GetRecommendedWaitUntilNextExtension().AsDuration(),
 	)
 
-	defer func() {
-		stopLeaseExtensions()
-		r.activeMu.Lock()
-		if r.activeTask == task {
-			r.activeTask = nil
-			r.cancelActiveLease = nil
-		}
-		r.activeMu.Unlock()
-	}()
-
 	return r.executor.ExecuteTask(ctx, task)
 }
 
-func (r *PollingTaskRunner) failedTaskFromError(task *workflowsv1.Task, taskError error) *workflowsv1.TaskFailedRequest {
+func failedTaskFromError(task *workflowsv1.Task, taskError error) *workflowsv1.TaskFailedRequest {
 	progressUpdates := []*workflowsv1.Progress(nil)
 	if executionError, ok := errors.AsType[*TaskExecutionError](taskError); ok {
 		progressUpdates = executionError.ProgressUpdates
 	}
 	return workflowsv1.TaskFailedRequest_builder{
-		TaskId:           task.GetId(),
-		Display:          failedTaskDisplay(task.GetDisplay(), taskError),
-		WasWorkflowError: false,
+		TaskId:  task.GetId(),
+		Display: failedTaskDisplay(task.GetDisplay(), taskError),
+		// An OOM kill can look like a broken connection. If we requeue every
+		// connection error without counting it, the same task can run forever.
+		WasWorkflowError: !errors.Is(taskError, ErrTaskInterrupted),
 		ProgressUpdates:  progressUpdates,
 	}.Build()
 }
@@ -457,7 +486,7 @@ func simplifiedTaskFailedRequest(failedTask *workflowsv1.TaskFailedRequest, err 
 	return workflowsv1.TaskFailedRequest_builder{
 		TaskId:           failedTask.GetTaskId(),
 		Display:          failedTaskDisplay("", err),
-		WasWorkflowError: true,
+		WasWorkflowError: failedTask.GetWasWorkflowError(),
 	}.Build()
 }
 
@@ -509,7 +538,7 @@ func (r *PollingTaskRunner) extendTaskLease(ctx context.Context, taskID uuid.UUI
 func failedTaskDisplay(taskDisplay string, taskError error) string {
 	errorMessage := taskError.Error()
 	if len(errorMessage) > 1024 {
-		errorMessage = errorMessage[:1024]
+		errorMessage = strings.ToValidUTF8(errorMessage[:1024], "")
 	}
 	if errorMessage == "" {
 		return taskDisplay
