@@ -3151,10 +3151,10 @@ const file_workflows_v1_workflows_proto_rawDesc = "" +
 	"\x11GetClusterRequest\x12;\n" +
 	"\fcluster_slug\x18\x01 \x01(\tB\x18\xbaH\x15r\x13\x18d2\x0f^[A-Za-z0-9-]*$R\vclusterSlug\"a\n" +
 	"\"GetClusterRunnerEnvironmentRequest\x12;\n" +
-	"\fcluster_slug\x18\x01 \x01(\tB\x18\xbaH\x15r\x13\x18d2\x0f^[A-Za-z0-9-]*$R\vclusterSlug\"\xb9\x01\n" +
+	"\fcluster_slug\x18\x01 \x01(\tB\x18\xbaH\x15r\x13\x18d2\x0f^[A-Za-z0-9-]*$R\vclusterSlug\"\xb4\x01\n" +
 	"#GetClusterRunnerEnvironmentResponse\x12/\n" +
-	"\acluster\x18\x01 \x01(\v2\x15.workflows.v1.ClusterR\acluster\x12a\n" +
-	"\x15environment_variables\x18\x02 \x03(\v2'.workflows.v1.RunnerEnvironmentVariableB\x03\x80\x01\x01R\x14environmentVariables\"\xab\x01\n" +
+	"\acluster\x18\x01 \x01(\v2\x15.workflows.v1.ClusterR\acluster\x12\\\n" +
+	"\x15environment_variables\x18\x02 \x03(\v2'.workflows.v1.RunnerEnvironmentVariableR\x14environmentVariables\"\xab\x01\n" +
 	"\x14UpdateClusterRequest\x12=\n" +
 	"\fcluster_slug\x18\x01 \x01(\tB\x1a\xbaH\x17r\x15\x10\x01\x18d2\x0f^[A-Za-z0-9-]*$R\vclusterSlug\x12\"\n" +
 	"\x04name\x18\x02 \x01(\tB\x0e\xbaH\x06r\x04\x10\x01\x18d\xaa\x01\x02\b\x01R\x04name\x120\n" +

@@ -25,7 +25,6 @@ type Client struct {
 	Clusters             ClusterClient
 	Workflows            WorkflowClient
 	Automations          AutomationClient
-	StorageLocations     StorageLocationClient
 	EnvironmentVariables EnvironmentVariableClient
 
 	// Used by NewTaskRunner
@@ -44,21 +43,16 @@ func NewClient(rpcClient *connect.Client, options ...ClientOption) *Client {
 	taskConnectClient := workflowsv1connect.NewTaskServiceClient(rpcClient)
 	workflowConnectClient := workflowsv1connect.NewWorkflowsServiceClient(rpcClient)
 	automationConnectClient := workflowsv1connect.NewAutomationServiceClient(rpcClient)
-	storageLocationConnectClient := workflowsv1connect.NewStorageLocationServiceClient(rpcClient)
 
 	tracer := cfg.tracerProvider.Tracer(otelTracerName)
 	workflowService := newWorkflowService(workflowConnectClient, tracer)
 	automationService := &automationService{automationClient: automationConnectClient, tracer: tracer}
-	storageLocationService := &storageLocationService{client: storageLocationConnectClient, tracer: tracer}
 
 	return &Client{
-		Jobs:        &jobClient{service: newJobService(jobConnectClient, tracer), telemetryService: newTelemetryService(telemetryConnectClient, tracer)},
-		Clusters:    &clusterClient{service: workflowService},
-		Workflows:   &workflowClient{service: workflowService},
-		Automations: &automationClient{service: automationService},
-		StorageLocations: &storageLocationClient{
-			service: storageLocationService,
-		},
+		Jobs:                 &jobClient{service: newJobService(jobConnectClient, tracer), telemetryService: newTelemetryService(telemetryConnectClient, tracer)},
+		Clusters:             &clusterClient{service: workflowService},
+		Workflows:            &workflowClient{service: workflowService},
+		Automations:          &automationClient{service: automationService},
 		EnvironmentVariables: &environmentVariableClient{service: workflowsv1connect.NewResourceServiceClient(rpcClient), tracer: tracer},
 
 		taskService: newTaskService(taskConnectClient, tracer),

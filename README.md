@@ -48,12 +48,12 @@ For examples on how to use the library, see the [examples](examples) directory.
 
 ### Configuring RPC clients
 
-Accounts, Datasets, and Workflows constructors require a `*connect.Client`. Create it with `client.New()`;
+Accounts, Datasets, Storage, and Workflows constructors require a `*connect.Client`. Create it with `client.New()`;
 the defaults are `https://api.tilebox.com`, `TILEBOX_API_KEY`, SDK metadata, and binary Connect protobuf.
 HTTPS negotiates HTTP/2 with HTTP/1.1 fallback. Plain HTTP and Unix sockets use HTTP/1.1 by default.
 Reuse one RPC client across domain clients to share its connection pool and interceptor chain.
 
-A CLI can configure TLS, a proxy, and retries once for all three APIs without implementing its own retry loop:
+A CLI can configure TLS, a proxy, and retries once for all four APIs:
 
 ```go
 import (
@@ -65,6 +65,7 @@ import (
 	"github.com/tilebox/tilebox-go/accounts/v1"
 	"github.com/tilebox/tilebox-go/client"
 	"github.com/tilebox/tilebox-go/datasets/v1"
+	"github.com/tilebox/tilebox-go/storage/v1"
 	"github.com/tilebox/tilebox-go/workflows/v1"
 )
 
@@ -84,6 +85,7 @@ rpcClient := client.New(
 	}),
 )
 datasetsClient := datasets.NewClient(rpcClient)
+storageClient := storage.NewClient(rpcClient)
 workflowsClient := workflows.NewClient(rpcClient)
 accountsClient := accounts.NewClient(rpcClient)
 ```
@@ -130,11 +132,11 @@ Domain clients retain `WithDisableTracing`; `WithDisableLogging` has been remove
 telemetry exporters. To export to Tilebox, call `workflows.ConfigureTileboxTelemetry(ctx, apiURL, apiKey)` before
 constructing domain clients, which capture the global tracer provider. Console logging remains a separate choice.
 
-Storage notifications use the same RPC client as other Workflows operations:
+Manage subscriptions and send object notifications through the storage client:
 
 ```go
-workflowsClient := workflows.NewClient(rpcClient)
-err := workflowsClient.StorageLocations.NotifyObjectCreated(ctx, subscriptionID, "path/to/object", eventTime)
+storageClient := storage.NewClient(rpcClient)
+err := storageClient.Subscriptions.NotifyObjectCreated(ctx, subscriptionID, "path/to/object", eventTime)
 ```
 
 Notifications share the configured transport, authentication, metadata, interceptors, and retry policy, including
@@ -142,6 +144,55 @@ support for in-process transports. A zero `eventTime` omits the timestamp. The s
 `StorageLocationService.NotifyObjectCreated` RPC; the SDK no longer calls the JSON notification endpoint.
 There is no separate notification timeout. Use a context deadline to bound the whole call, including retries.
 Retries may create duplicate jobs if a response is lost.
+
+### Listing and opening storage locations
+
+Use `storage.NewClient(rpcClient)` to manage locations. `TestAccessDraft` and `Create` take the same
+`storage.LocationSpec`, so you can test credentials before saving them. `ListObjects` lists a page through
+the Tilebox API: the server can reuse provider credentials without sending them to your process. Keep the
+slug, prefix, and delimiter unchanged when continuing with the returned page token.
+
+```go
+opts := storage.ListObjectsOptions{Prefix: "scenes/"}
+for {
+	page, err := storageClient.ListObjects(ctx, "imagery", opts)
+	if err != nil {
+		return err
+	}
+	for _, object := range page.Objects {
+		fmt.Println(object.Key, object.Size)
+	}
+	if page.NextPageToken == "" {
+		break
+	}
+	opts.PageToken = page.NextPageToken
+}
+```
+
+To read object contents directly, import `github.com/tilebox/tilebox-go/storage/v1/bucket`:
+
+```go
+b, err := bucket.OpenBucket(ctx, storageClient, "imagery")
+if err != nil {
+	return err
+}
+defer b.Close()
+r, err := b.NewReader(ctx, "scenes/latest.tif", nil)
+if err != nil {
+	return err
+}
+defer r.Close()
+_, err = io.Copy(destination, r)
+return err
+```
+
+`OpenBucketByID` accepts the UUID from a storage-triggered job. Both functions return a Go Cloud
+`*blob.Bucket` for cloud locations. For a local directory, use `os.OpenRoot(session.Local.Path)` with the returned access session.
+The adapter requests a session and uses its credential mode to send unsigned requests, use your cloud credentials,
+or use credentials returned by Tilebox. It renews expiring sessions by location ID. By default, delegated
+sessions are read-write if the location allows writes and read-only otherwise. Pass `bucket.WithReadAccess()`
+to request read-only access, or `bucket.WithWriteAccess()` to require writes. These options do not restrict
+static keys, client-managed credentials, or anonymous access.
 
 ### Filtering Dataset Queries
 

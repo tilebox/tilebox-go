@@ -93,6 +93,7 @@ type JobService interface {
 	SubmitJob(ctx context.Context, req *workflowsv1.SubmitJobRequest) (*workflowsv1.Job, error)
 	GetJob(ctx context.Context, jobID uuid.UUID) (*workflowsv1.Job, error)
 	ListJobTasks(ctx context.Context, jobID uuid.UUID, parentTaskID *tileboxv1.ID, page *tileboxv1.Pagination, prefetchChildren *workflowsv1.JobTaskChildrenPrefetch) (*workflowsv1.ListJobTasksResponse, error)
+	QueryJobTasks(ctx context.Context, jobID uuid.UUID, filters *workflowsv1.JobTaskQueryFilters, page *tileboxv1.Pagination) (*workflowsv1.QueryJobTasksResponse, error)
 	RetryJob(ctx context.Context, jobID uuid.UUID) (*workflowsv1.RetryJobResponse, error)
 	CancelJob(ctx context.Context, jobID uuid.UUID) error
 	QueryJobs(ctx context.Context, filters *workflowsv1.QueryFilters, page *tileboxv1.Pagination, sortDirection tileboxv1.SortDirection) (*workflowsv1.QueryJobsResponse, error)
@@ -157,6 +158,18 @@ func (s *jobService) ListJobTasks(ctx context.Context, jobID uuid.UUID, parentTa
 			return nil, fmt.Errorf("failed to list job tasks: %w", err)
 		}
 
+		return res, nil
+	})
+}
+
+func (s *jobService) QueryJobTasks(ctx context.Context, jobID uuid.UUID, filters *workflowsv1.JobTaskQueryFilters, page *tileboxv1.Pagination) (*workflowsv1.QueryJobTasksResponse, error) {
+	return observability.WithSpanResult(ctx, s.tracer, "workflows/jobs/query_tasks", func(ctx context.Context) (*workflowsv1.QueryJobTasksResponse, error) {
+		res, err := s.jobClient.QueryJobTasks(ctx, workflowsv1.QueryJobTasksRequest_builder{
+			JobId: tileboxv1.NewUUID(jobID), Filters: filters, Page: page,
+		}.Build())
+		if err != nil {
+			return nil, fmt.Errorf("failed to query job tasks: %w", err)
+		}
 		return res, nil
 	})
 }

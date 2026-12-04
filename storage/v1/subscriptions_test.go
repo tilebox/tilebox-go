@@ -1,4 +1,4 @@
-package workflows
+package storage
 
 import (
 	"testing"
@@ -14,7 +14,7 @@ import (
 )
 
 func TestStorageSubscriptionProviders(t *testing.T) {
-	locationID := uuid.New()
+	const slug = "incoming"
 	subscriptionID := uuid.New()
 	webhookSecret := uuid.NewString()
 	createdAt := time.Date(2026, 10, 5, 12, 13, 14, 0, time.UTC)
@@ -27,11 +27,11 @@ func TestStorageSubscriptionProviders(t *testing.T) {
 	}{
 		{
 			name: "sns",
-			config: StorageSubscriptionConfig{Type: StorageSubscriptionTypeAWSSNS, AWSSNS: &AWSSNSStorageSubscription{
+			config: &AWSSNSStorageSubscription{
 				TopicARN: "arn:aws:sns:us-west-2:123456789012:landsat", MessageFormat: "usgs_landsat_c2",
-			}},
+			},
 			request: workflowsv1.CreateStorageSubscriptionRequest_builder{
-				StorageLocationId: tileboxv1.NewUUID(locationID), Type: workflowsv1.StorageSubscriptionType_STORAGE_SUBSCRIPTION_TYPE_AWS_SNS,
+				StorageLocationSlug: slug, Type: workflowsv1.StorageSubscriptionType_STORAGE_SUBSCRIPTION_TYPE_AWS_SNS,
 				AwsSns: workflowsv1.AWSSNSStorageSubscription_builder{TopicArn: "arn:aws:sns:us-west-2:123456789012:landsat", MessageFormat: "usgs_landsat_c2"}.Build(),
 			}.Build(),
 			response: workflowsv1.StorageSubscription_builder{
@@ -44,11 +44,11 @@ func TestStorageSubscriptionProviders(t *testing.T) {
 		},
 		{
 			name: "pubsub",
-			config: StorageSubscriptionConfig{Type: StorageSubscriptionTypeGooglePubSub, GooglePubSub: &GooglePubSubStorageSubscription{
-				Subscription: "projects/project/subscriptions/objects", ServiceAccountEmail: "push@project.iam.gserviceaccount.com", Audience: "output-only",
-			}},
+			config: &GooglePubSubSubscriptionConfig{
+				Subscription: "projects/project/subscriptions/objects", ServiceAccountEmail: "push@project.iam.gserviceaccount.com",
+			},
 			request: workflowsv1.CreateStorageSubscriptionRequest_builder{
-				StorageLocationId: tileboxv1.NewUUID(locationID), Type: workflowsv1.StorageSubscriptionType_STORAGE_SUBSCRIPTION_TYPE_GOOGLE_PUBSUB,
+				StorageLocationSlug: slug, Type: workflowsv1.StorageSubscriptionType_STORAGE_SUBSCRIPTION_TYPE_GOOGLE_PUBSUB,
 				GooglePubsub: workflowsv1.GooglePubSubStorageSubscription_builder{
 					Subscription: "projects/project/subscriptions/objects", ServiceAccountEmail: "push@project.iam.gserviceaccount.com",
 				}.Build(),
@@ -65,9 +65,9 @@ func TestStorageSubscriptionProviders(t *testing.T) {
 		},
 		{
 			name:   "event grid",
-			config: StorageSubscriptionConfig{Type: StorageSubscriptionTypeAzureEventGrid},
+			config: &AzureEventGridSubscriptionConfig{},
 			request: workflowsv1.CreateStorageSubscriptionRequest_builder{
-				StorageLocationId: tileboxv1.NewUUID(locationID), Type: workflowsv1.StorageSubscriptionType_STORAGE_SUBSCRIPTION_TYPE_AZURE_EVENT_GRID,
+				StorageLocationSlug: slug, Type: workflowsv1.StorageSubscriptionType_STORAGE_SUBSCRIPTION_TYPE_AZURE_EVENT_GRID,
 				AzureEventGrid: &workflowsv1.AzureEventGridStorageSubscription{},
 			}.Build(),
 			response: workflowsv1.StorageSubscription_builder{
@@ -80,9 +80,9 @@ func TestStorageSubscriptionProviders(t *testing.T) {
 		},
 		{
 			name:   "tilebox cli",
-			config: StorageSubscriptionConfig{Type: StorageSubscriptionTypeTileboxCLI},
+			config: &TileboxCLISubscriptionConfig{},
 			request: workflowsv1.CreateStorageSubscriptionRequest_builder{
-				StorageLocationId: tileboxv1.NewUUID(locationID), Type: workflowsv1.StorageSubscriptionType_STORAGE_SUBSCRIPTION_TYPE_TILEBOX_CLI,
+				StorageLocationSlug: slug, Type: workflowsv1.StorageSubscriptionType_STORAGE_SUBSCRIPTION_TYPE_TILEBOX_CLI,
 			}.Build(),
 			response: workflowsv1.StorageSubscription_builder{Type: workflowsv1.StorageSubscriptionType_STORAGE_SUBSCRIPTION_TYPE_TILEBOX_CLI}.Build(),
 			want:     &StorageSubscription{Type: StorageSubscriptionTypeTileboxCLI},
@@ -90,13 +90,13 @@ func TestStorageSubscriptionProviders(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.True(t, proto.Equal(tt.request, tt.config.toProto(locationID)))
+			assert.True(t, proto.Equal(tt.request, subscriptionRequest(slug, tt.config)))
 			tt.response.SetId(tileboxv1.NewUUID(subscriptionID))
-			tt.response.SetStorageLocationId(tileboxv1.NewUUID(locationID))
+			tt.response.SetStorageLocationSlug(slug)
 			tt.response.SetCreatedAt(timestamppb.New(createdAt))
 			tt.response.SetEndpoint("https://example.com/notify")
 			tt.want.ID = subscriptionID
-			tt.want.StorageLocationID = locationID
+			tt.want.StorageLocationSlug = slug
 			tt.want.CreatedAt = createdAt
 			tt.want.Endpoint = "https://example.com/notify"
 			assert.Equal(t, tt.want, protoToStorageSubscription(tt.response))

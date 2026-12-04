@@ -38,6 +38,7 @@ type DatasetPresentation struct {
 	xxx_hidden_GeographicCoverage *DatasetPresentationFacet      `protobuf:"bytes,7,opt,name=geographic_coverage,json=geographicCoverage"`
 	xxx_hidden_AssetFormats       *DatasetPresentationFacet      `protobuf:"bytes,8,opt,name=asset_formats,json=assetFormats"`
 	xxx_hidden_StorageAccess      *DatasetPresentationFacet      `protobuf:"bytes,9,opt,name=storage_access,json=storageAccess"`
+	xxx_hidden_DetailsAction      *DatasetDetailsAction          `protobuf:"bytes,10,opt,name=details_action,json=detailsAction"`
 	unknownFields                 protoimpl.UnknownFields
 	sizeCache                     protoimpl.SizeCache
 }
@@ -130,6 +131,13 @@ func (x *DatasetPresentation) GetStorageAccess() *DatasetPresentationFacet {
 	return nil
 }
 
+func (x *DatasetPresentation) GetDetailsAction() *DatasetDetailsAction {
+	if x != nil {
+		return x.xxx_hidden_DetailsAction
+	}
+	return nil
+}
+
 func (x *DatasetPresentation) SetImageUrl(v string) {
 	x.xxx_hidden_ImageUrl = v
 }
@@ -164,6 +172,10 @@ func (x *DatasetPresentation) SetAssetFormats(v *DatasetPresentationFacet) {
 
 func (x *DatasetPresentation) SetStorageAccess(v *DatasetPresentationFacet) {
 	x.xxx_hidden_StorageAccess = v
+}
+
+func (x *DatasetPresentation) SetDetailsAction(v *DatasetDetailsAction) {
+	x.xxx_hidden_DetailsAction = v
 }
 
 func (x *DatasetPresentation) HasDataType() bool {
@@ -215,6 +227,13 @@ func (x *DatasetPresentation) HasStorageAccess() bool {
 	return x.xxx_hidden_StorageAccess != nil
 }
 
+func (x *DatasetPresentation) HasDetailsAction() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_DetailsAction != nil
+}
+
 func (x *DatasetPresentation) ClearDataType() {
 	x.xxx_hidden_DataType = nil
 }
@@ -243,6 +262,10 @@ func (x *DatasetPresentation) ClearStorageAccess() {
 	x.xxx_hidden_StorageAccess = nil
 }
 
+func (x *DatasetPresentation) ClearDetailsAction() {
+	x.xxx_hidden_DetailsAction = nil
+}
+
 type DatasetPresentation_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -264,6 +287,8 @@ type DatasetPresentation_builder struct {
 	// Values: No account required, Free account required, Requester pays, Restricted.
 	// No account required includes freely obtainable tokens, such as Planetary Computer SAS signing.
 	StorageAccess *DatasetPresentationFacet
+	// A call-to-action for dataset details, e.g. "Open as notebook".
+	DetailsAction *DatasetDetailsAction
 }
 
 func (b0 DatasetPresentation_builder) Build() *DatasetPresentation {
@@ -279,6 +304,7 @@ func (b0 DatasetPresentation_builder) Build() *DatasetPresentation {
 	x.xxx_hidden_GeographicCoverage = b.GeographicCoverage
 	x.xxx_hidden_AssetFormats = b.AssetFormats
 	x.xxx_hidden_StorageAccess = b.StorageAccess
+	x.xxx_hidden_DetailsAction = b.DetailsAction
 	return m0
 }
 
@@ -470,11 +496,115 @@ func (b0 DatasetPresentationResolution_builder) Build() *DatasetPresentationReso
 	return m0
 }
 
+// DatasetDetailsAction is a call-to-action for dataset details, e.g. "Open as notebook".
+type DatasetDetailsAction struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Title       string                 `protobuf:"bytes,1,opt,name=title"`
+	xxx_hidden_Subtitle    string                 `protobuf:"bytes,2,opt,name=subtitle"`
+	xxx_hidden_Url         string                 `protobuf:"bytes,3,opt,name=url"`
+	xxx_hidden_ButtonLabel string                 `protobuf:"bytes,4,opt,name=button_label,json=buttonLabel"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *DatasetDetailsAction) Reset() {
+	*x = DatasetDetailsAction{}
+	mi := &file_datasets_v1_presentation_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DatasetDetailsAction) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DatasetDetailsAction) ProtoMessage() {}
+
+func (x *DatasetDetailsAction) ProtoReflect() protoreflect.Message {
+	mi := &file_datasets_v1_presentation_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *DatasetDetailsAction) GetTitle() string {
+	if x != nil {
+		return x.xxx_hidden_Title
+	}
+	return ""
+}
+
+func (x *DatasetDetailsAction) GetSubtitle() string {
+	if x != nil {
+		return x.xxx_hidden_Subtitle
+	}
+	return ""
+}
+
+func (x *DatasetDetailsAction) GetUrl() string {
+	if x != nil {
+		return x.xxx_hidden_Url
+	}
+	return ""
+}
+
+func (x *DatasetDetailsAction) GetButtonLabel() string {
+	if x != nil {
+		return x.xxx_hidden_ButtonLabel
+	}
+	return ""
+}
+
+func (x *DatasetDetailsAction) SetTitle(v string) {
+	x.xxx_hidden_Title = v
+}
+
+func (x *DatasetDetailsAction) SetSubtitle(v string) {
+	x.xxx_hidden_Subtitle = v
+}
+
+func (x *DatasetDetailsAction) SetUrl(v string) {
+	x.xxx_hidden_Url = v
+}
+
+func (x *DatasetDetailsAction) SetButtonLabel(v string) {
+	x.xxx_hidden_ButtonLabel = v
+}
+
+type DatasetDetailsAction_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// The main title for the action.
+	Title string
+	// A brief subtitle providing additional context.
+	Subtitle string
+	// Absolute HTTPS URL opened by the action.
+	Url string
+	// The label for the action button.
+	ButtonLabel string
+}
+
+func (b0 DatasetDetailsAction_builder) Build() *DatasetDetailsAction {
+	m0 := &DatasetDetailsAction{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Title = b.Title
+	x.xxx_hidden_Subtitle = b.Subtitle
+	x.xxx_hidden_Url = b.Url
+	x.xxx_hidden_ButtonLabel = b.ButtonLabel
+	return m0
+}
+
 var File_datasets_v1_presentation_proto protoreflect.FileDescriptor
 
 const file_datasets_v1_presentation_proto_rawDesc = "" +
 	"\n" +
-	"\x1edatasets/v1/presentation.proto\x12\vdatasets.v1\x1a\x1bbuf/validate/validate.proto\"\xd1\x04\n" +
+	"\x1edatasets/v1/presentation.proto\x12\vdatasets.v1\x1a\x1bbuf/validate/validate.proto\"\x9b\x05\n" +
 	"\x13DatasetPresentation\x12\x1b\n" +
 	"\timage_url\x18\x01 \x01(\tR\bimageUrl\x12\x1b\n" +
 	"\timage_alt\x18\x02 \x01(\tR\bimageAlt\x12B\n" +
@@ -486,7 +616,9 @@ const file_datasets_v1_presentation_proto_rawDesc = "" +
 	"resolution\x12V\n" +
 	"\x13geographic_coverage\x18\a \x01(\v2%.datasets.v1.DatasetPresentationFacetR\x12geographicCoverage\x12J\n" +
 	"\rasset_formats\x18\b \x01(\v2%.datasets.v1.DatasetPresentationFacetR\fassetFormats\x12L\n" +
-	"\x0estorage_access\x18\t \x01(\v2%.datasets.v1.DatasetPresentationFacetR\rstorageAccess\"\xf0\x01\n" +
+	"\x0estorage_access\x18\t \x01(\v2%.datasets.v1.DatasetPresentationFacetR\rstorageAccess\x12H\n" +
+	"\x0edetails_action\x18\n" +
+	" \x01(\v2!.datasets.v1.DatasetDetailsActionR\rdetailsAction\"\xf0\x01\n" +
 	"\x18DatasetPresentationFacet\x12Y\n" +
 	"\x05label\x18\x01 \x01(\tBC\xbaH@r>2<^$|^[^\\p{Z}\\p{Cc}](?:[^\\p{Cc}\\p{Zl}\\p{Zp}]*[^\\p{Z}\\p{Cc}])?$R\x05label\x12\x18\n" +
 	"\atooltip\x18\x02 \x01(\tR\atooltip\x12_\n" +
@@ -494,14 +626,20 @@ const file_datasets_v1_presentation_proto_rawDesc = "" +
 	"\x1dDatasetPresentationResolution\x12Y\n" +
 	"\x05label\x18\x01 \x01(\tBC\xbaH@r>2<^$|^[^\\p{Z}\\p{Cc}](?:[^\\p{Cc}\\p{Zl}\\p{Zp}]*[^\\p{Z}\\p{Cc}])?$R\x05label\x12\x18\n" +
 	"\atooltip\x18\x02 \x01(\tR\atooltip\x12/\n" +
-	"\x06meters\x18\x03 \x03(\x01B\x17\xbaH\x14\x92\x01\x11\x18\x01\"\r\x12\v@\x01!\x00\x00\x00\x00\x00\x00\x00\x00R\x06metersB\xb5\x01\n" +
+	"\x06meters\x18\x03 \x03(\x01B\x17\xbaH\x14\x92\x01\x11\x18\x01\"\r\x12\v@\x01!\x00\x00\x00\x00\x00\x00\x00\x00R\x06meters\"\xcf\x01\n" +
+	"\x14DatasetDetailsAction\x12\x1e\n" +
+	"\x05title\x18\x01 \x01(\tB\b\xbaH\x05r\x03\x18\xc8\x01R\x05title\x12$\n" +
+	"\bsubtitle\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\xf4\x03R\bsubtitle\x12E\n" +
+	"\x03url\x18\x03 \x01(\tB3\xbaH0r.\x18\xe8\a2&(?i)^https://[^/?#:@][^/?#@]*([/?#]|$)\x88\x01\x01R\x03url\x12*\n" +
+	"\fbutton_label\x18\x04 \x01(\tB\a\xbaH\x04r\x02\x18dR\vbuttonLabelB\xb5\x01\n" +
 	"\x0fcom.datasets.v1B\x11PresentationProtoP\x01Z=github.com/tilebox/tilebox-go/protogen/datasets/v1;datasetsv1\xa2\x02\x03DXX\xaa\x02\vDatasets.V1\xca\x02\vDatasets\\V1\xe2\x02\x17Datasets\\V1\\GPBMetadata\xea\x02\fDatasets::V1\x92\x03\x02\b\x02b\beditionsp\xe8\a"
 
-var file_datasets_v1_presentation_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_datasets_v1_presentation_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_datasets_v1_presentation_proto_goTypes = []any{
 	(*DatasetPresentation)(nil),           // 0: datasets.v1.DatasetPresentation
 	(*DatasetPresentationFacet)(nil),      // 1: datasets.v1.DatasetPresentationFacet
 	(*DatasetPresentationResolution)(nil), // 2: datasets.v1.DatasetPresentationResolution
+	(*DatasetDetailsAction)(nil),          // 3: datasets.v1.DatasetDetailsAction
 }
 var file_datasets_v1_presentation_proto_depIdxs = []int32{
 	1, // 0: datasets.v1.DatasetPresentation.data_type:type_name -> datasets.v1.DatasetPresentationFacet
@@ -511,11 +649,12 @@ var file_datasets_v1_presentation_proto_depIdxs = []int32{
 	1, // 4: datasets.v1.DatasetPresentation.geographic_coverage:type_name -> datasets.v1.DatasetPresentationFacet
 	1, // 5: datasets.v1.DatasetPresentation.asset_formats:type_name -> datasets.v1.DatasetPresentationFacet
 	1, // 6: datasets.v1.DatasetPresentation.storage_access:type_name -> datasets.v1.DatasetPresentationFacet
-	7, // [7:7] is the sub-list for method output_type
-	7, // [7:7] is the sub-list for method input_type
-	7, // [7:7] is the sub-list for extension type_name
-	7, // [7:7] is the sub-list for extension extendee
-	0, // [0:7] is the sub-list for field type_name
+	3, // 7: datasets.v1.DatasetPresentation.details_action:type_name -> datasets.v1.DatasetDetailsAction
+	8, // [8:8] is the sub-list for method output_type
+	8, // [8:8] is the sub-list for method input_type
+	8, // [8:8] is the sub-list for extension type_name
+	8, // [8:8] is the sub-list for extension extendee
+	0, // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_datasets_v1_presentation_proto_init() }
@@ -529,7 +668,7 @@ func file_datasets_v1_presentation_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_datasets_v1_presentation_proto_rawDesc), len(file_datasets_v1_presentation_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   3,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

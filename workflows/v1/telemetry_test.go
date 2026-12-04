@@ -3,7 +3,10 @@ package workflows
 import (
 	"context"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -14,7 +17,10 @@ import (
 	oteltrace "go.opentelemetry.io/otel/trace"
 )
 
-var initialDefaultSlogLogger = slog.Default()
+var (
+	initialDefaultSlogLogger     = slog.Default()
+	initialDefaultTracerProvider = otel.GetTracerProvider()
+)
 
 func TestConfigureTileboxTelemetrySkipsMissingCredentialsOrNonHTTPURL(t *testing.T) {
 	for _, test := range []struct {
@@ -28,9 +34,56 @@ func TestConfigureTileboxTelemetrySkipsMissingCredentialsOrNonHTTPURL(t *testing
 		t.Run(test.name, func(t *testing.T) {
 			provider := otel.GetTracerProvider()
 			defaultLogger := slog.Default()
-			ConfigureTileboxTelemetry(context.Background(), test.apiURL, test.apiKey)
+			shutdown := ConfigureTileboxTelemetry(t.Context(), test.apiURL, test.apiKey)
+			require.NotNil(t, shutdown)
+			shutdown(t.Context())
 			assert.Same(t, provider, otel.GetTracerProvider())
 			assert.Same(t, defaultLogger, slog.Default())
+		})
+	}
+}
+
+func TestConfigureTileboxTelemetryShutdownFlushesLogsAndTraces(t *testing.T) {
+	for _, withExistingProvider := range []bool{false, true} {
+		name := "default tracer provider"
+		if withExistingProvider {
+			name = "existing SDK tracer provider"
+		}
+		t.Run(name, func(t *testing.T) {
+			resetTelemetryConfigurationForTest(t)
+
+			var logRequests, traceRequests atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case otlpLogsPath:
+					logRequests.Add(1)
+				case otlpTracesPath:
+					traceRequests.Add(1)
+				}
+				w.WriteHeader(http.StatusOK)
+			}))
+			defer server.Close()
+
+			if withExistingProvider {
+				existingProvider := sdktrace.NewTracerProvider()
+				otel.SetTracerProvider(existingProvider)
+				defer func() { _ = existingProvider.Shutdown(context.Background()) }()
+			}
+
+			shutdown := ConfigureTileboxTelemetry(t.Context(), server.URL, "test-key")
+			// A second call should be a no-op whose shutdown does not close the exporters created by the first call.
+			secondShutdown := ConfigureTileboxTelemetry(t.Context(), server.URL, "test-key")
+			secondShutdown(t.Context())
+
+			slog.InfoContext(t.Context(), "buffered log before shutdown")
+			_, span := otel.Tracer("test").Start(t.Context(), "buffered-span")
+			span.End()
+
+			shutdown(t.Context())
+			shutdown(t.Context()) // idempotent
+
+			assert.GreaterOrEqual(t, logRequests.Load(), int32(1))
+			assert.GreaterOrEqual(t, traceRequests.Load(), int32(1))
 		})
 	}
 }
@@ -133,6 +186,7 @@ func resetSlogConfigurationForTest(t *testing.T) {
 	previousHandlers := slogHandlers
 	slogHandlers = nil
 	consoleLogHandlerOnce = sync.Once{}
+	tileboxLogHandlerOnce = sync.Once{}
 	slogHandlersMu.Unlock()
 
 	t.Cleanup(func() {
@@ -142,5 +196,22 @@ func resetSlogConfigurationForTest(t *testing.T) {
 		defer slogHandlersMu.Unlock()
 		slogHandlers = previousHandlers
 		consoleLogHandlerOnce = sync.Once{}
+		tileboxLogHandlerOnce = sync.Once{}
+	})
+}
+
+func resetTelemetryConfigurationForTest(t *testing.T) {
+	t.Helper()
+
+	resetSlogConfigurationForTest(t)
+	previousProvider := otel.GetTracerProvider()
+	otel.SetTracerProvider(initialDefaultTracerProvider)
+
+	t.Cleanup(func() {
+		otel.SetTracerProvider(previousProvider)
+		tileboxTraceProviders.Range(func(key, _ any) bool {
+			tileboxTraceProviders.Delete(key)
+			return true
+		})
 	})
 }

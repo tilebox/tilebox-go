@@ -66,34 +66,45 @@ func WithSpan(ctx context.Context, name string, f func(ctx context.Context) erro
 	return observability.WithSpan(ctx, executionContext.runner.tracer, name, f)
 }
 
+func noShutdown(context.Context) {}
+
 // ConfigureTileboxTelemetry configures the global tracer provider and default slog logger
 // to export traces and logs to the Tilebox API. Call it before constructing clients.
 // Existing SDK tracer providers and custom slog handlers are preserved and composed
 // with the Tilebox exporters. Non-SDK custom tracer providers are left unchanged.
 // An empty API key or non-HTTP(S) URL skips setup; exporter errors are reported to otel.Handle.
 // Logging is configured once, and tracing once per SDK tracer provider.
-func ConfigureTileboxTelemetry(ctx context.Context, apiURL, apiKey string) {
+// The returned shutdown function flushes and closes any exporters configured by this call.
+func ConfigureTileboxTelemetry(ctx context.Context, apiURL, apiKey string) func(context.Context) {
 	if apiKey == "" || !isHTTPURL(apiURL) {
-		return
+		return noShutdown
 	}
 
-	configureTileboxTracing(ctx, apiURL, apiKey)
-	configureTileboxLogging(ctx, apiURL, apiKey)
+	shutdownTracing := configureTileboxTracing(ctx, apiURL, apiKey)
+	shutdownLogging := configureTileboxLogging(ctx, apiURL, apiKey)
+
+	var once sync.Once
+	return func(shutdownCtx context.Context) {
+		once.Do(func() {
+			shutdownLogging(shutdownCtx)
+			shutdownTracing(shutdownCtx)
+		})
+	}
 }
 
-func configureTileboxTracing(ctx context.Context, apiURL, apiKey string) {
+func configureTileboxTracing(ctx context.Context, apiURL, apiKey string) func(context.Context) {
 	endpoint, ok := otlpEndpointURL(apiURL, otlpTracesPath)
 	if !ok {
-		return
+		return noShutdown
 	}
 
 	globalTracerProvider := otel.GetTracerProvider()
 	if tracerProvider, ok := globalTracerProvider.(*sdktrace.TracerProvider); ok {
 		if _, loaded := tileboxTraceProviders.Load(tracerProvider); loaded {
-			return
+			return noShutdown
 		}
 	} else if !isDefaultTracerProvider(globalTracerProvider) {
-		return
+		return noShutdown
 	}
 
 	spanProcessor, err := obstracer.NewOtelSpanProcessor(ctx,
@@ -102,45 +113,52 @@ func configureTileboxTracing(ctx context.Context, apiURL, apiKey string) {
 	)
 	if err != nil {
 		otel.Handle(fmt.Errorf("failed to configure Tilebox trace exporter: %w", err))
-		return
+		return noShutdown
 	}
 
 	if tracerProvider, ok := globalTracerProvider.(*sdktrace.TracerProvider); ok {
 		tracerProvider.RegisterSpanProcessor(spanProcessor)
 		tileboxTraceProviders.Store(tracerProvider, endpoint)
-		return
+		return func(shutdownCtx context.Context) {
+			_ = spanProcessor.Shutdown(shutdownCtx)
+		}
 	}
 
 	tracerProvider := obstracer.NewOtelProviderWithProcessors(tileboxTelemetryService, spanProcessor)
 	otel.SetTracerProvider(tracerProvider)
 	tileboxTraceProviders.Store(tracerProvider, endpoint)
+	return func(shutdownCtx context.Context) {
+		_ = tracerProvider.Shutdown(shutdownCtx)
+	}
 }
 
-func configureTileboxLogging(ctx context.Context, apiURL, apiKey string) {
+func configureTileboxLogging(ctx context.Context, apiURL, apiKey string) func(context.Context) {
+	cleanup := noShutdown
 	tileboxLogHandlerOnce.Do(func() {
-		otelHandler, _, err := NewTileboxLogHandler(ctx, apiURL, apiKey, slog.LevelInfo)
+		otelHandler, logCleanup, err := NewTileboxLogHandler(ctx, apiURL, apiKey, slog.LevelInfo)
 		if err != nil {
 			otel.Handle(fmt.Errorf("failed to configure Tilebox log exporter: %w", err))
 			return
 		}
 
 		configureSlogHandler(otelHandler)
+		cleanup = logCleanup
 	})
+	return cleanup
 }
 
 // NewTileboxLogHandler creates a slog handler that exports log records to the Tilebox API.
 func NewTileboxLogHandler(ctx context.Context, apiURL string, apiKey string, level slog.Level) (slog.Handler, func(context.Context), error) {
-	cleanup := func(context.Context) {}
 	if strings.TrimSpace(apiKey) == "" {
-		return nil, cleanup, errors.New("tilebox API key is required for log export")
+		return nil, noShutdown, errors.New("tilebox API key is required for log export")
 	}
 	if !isHTTPURL(apiURL) {
-		return nil, cleanup, fmt.Errorf("tilebox API URL must be an HTTP(S) URL for log export: %s", apiURL)
+		return nil, noShutdown, fmt.Errorf("tilebox API URL must be an HTTP(S) URL for log export: %s", apiURL)
 	}
 
 	endpoint, ok := otlpEndpointURL(apiURL, otlpLogsPath)
 	if !ok {
-		return nil, cleanup, fmt.Errorf("invalid Tilebox API URL for log export: %s", apiURL)
+		return nil, noShutdown, fmt.Errorf("invalid Tilebox API URL for log export: %s", apiURL)
 	}
 
 	handler, cleanup, err := logger.NewOtelHandler(ctx, tileboxTelemetryService,
@@ -149,7 +167,7 @@ func NewTileboxLogHandler(ctx context.Context, apiURL string, apiKey string, lev
 		logger.WithLevel(level),
 	)
 	if cleanup == nil {
-		cleanup = func(context.Context) {}
+		cleanup = noShutdown
 	}
 	return handler, cleanup, err
 }

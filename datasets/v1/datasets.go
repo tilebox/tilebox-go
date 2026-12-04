@@ -30,6 +30,8 @@ type Dataset struct {
 	Description string
 	// Slug is the unique slug of the dataset.
 	Slug string
+	// Presentation contains optional gallery metadata, including the dataset details action.
+	Presentation *datasetsv1.DatasetPresentation
 }
 
 func (d Dataset) String() string {
@@ -46,12 +48,19 @@ func (d Dataset) String() string {
 }
 
 type datasetOptions struct {
-	summary     *string
-	description *string
+	summary      *string
+	description  *string
+	presentation *datasetsv1.DatasetPresentation
 }
 
 // DatasetOption configures dataset create and update requests.
 type DatasetOption func(*datasetOptions)
+
+// WithPresentation replaces the entire catalog presentation. On update, omit this
+// option to preserve it, or pass an empty presentation to clear it.
+func WithPresentation(presentation *datasetsv1.DatasetPresentation) DatasetOption {
+	return func(options *datasetOptions) { options.presentation = presentation }
+}
 
 // WithSummary sets a short dataset description.
 func WithSummary(summary string) DatasetOption {
@@ -298,11 +307,12 @@ func (d datasetClient) List(ctx context.Context) ([]*Dataset, error) {
 
 func protoToDataset(d *datasetsv1.Dataset) *Dataset {
 	return &Dataset{
-		ID:          d.GetId().AsUUID(),
-		Type:        d.GetType(),
-		Name:        d.GetName(),
-		Summary:     d.GetSummary(),
-		Description: d.GetDescription(),
-		Slug:        d.GetSlug(),
+		ID:           d.GetId().AsUUID(),
+		Type:         d.GetType(),
+		Name:         d.GetName(),
+		Summary:      d.GetSummary(),
+		Description:  d.GetDescription(),
+		Slug:         d.GetSlug(),
+		Presentation: d.GetPresentation(),
 	}
 }

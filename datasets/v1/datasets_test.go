@@ -7,6 +7,8 @@ import (
 	"os"
 	"testing"
 
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connectinprocess"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -14,10 +16,45 @@ import (
 	"github.com/tilebox/tilebox-go/datasets/v1/field"
 	"github.com/tilebox/tilebox-go/internal/grpc"
 	datasetsv1 "github.com/tilebox/tilebox-go/protogen/datasets/v1"
+	"github.com/tilebox/tilebox-go/protogen/datasets/v1/datasetsv1connect"
+	"google.golang.org/protobuf/proto"
 	"pgregory.net/rapid"
 )
 
 const recordingDirectory = "testdata/recordings"
+
+type presentationService struct {
+	datasetsv1connect.UnimplementedDatasetServiceHandler
+}
+
+func (presentationService) CreateDataset(_ context.Context, request *datasetsv1.CreateDatasetRequest) (*datasetsv1.Dataset, error) {
+	return datasetsv1.Dataset_builder{Presentation: request.GetPresentation()}.Build(), nil
+}
+
+func (presentationService) UpdateDataset(_ context.Context, request *datasetsv1.UpdateDatasetRequest) (*datasetsv1.Dataset, error) {
+	return datasetsv1.Dataset_builder{Presentation: request.GetPresentation()}.Build(), nil
+}
+
+func TestDatasetPresentation(t *testing.T) {
+	server := connect.NewServer()
+	datasetsv1connect.RegisterDatasetServiceHandler(server, presentationService{})
+	datasets := NewClient(client.New(client.WithTransport(connectinprocess.New(server)))).Datasets
+	presentation := datasetsv1.DatasetPresentation_builder{DetailsAction: datasetsv1.DatasetDetailsAction_builder{
+		Title: "Notebook", Subtitle: "Explore this dataset", Url: "https://example.org/notebook", ButtonLabel: "Open",
+	}.Build()}.Build()
+	created, err := datasets.Create(t.Context(), KindTemporal, "data", "Data", nil, WithPresentation(presentation))
+	require.NoError(t, err)
+	require.True(t, proto.Equal(presentation, created.Presentation))
+	for _, want := range []*datasetsv1.DatasetPresentation{nil, {}, presentation} {
+		var options []DatasetOption
+		if want != nil {
+			options = append(options, WithPresentation(want))
+		}
+		updated, err := datasets.Update(t.Context(), uuid.New(), KindTemporal, "data", "Data", nil, options...)
+		require.NoError(t, err)
+		require.True(t, proto.Equal(want, updated.Presentation))
+	}
+}
 
 func NewRecordClient(tb testing.TB, filename string) *Client {
 	err := os.MkdirAll(recordingDirectory, os.ModePerm)
