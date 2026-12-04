@@ -1,5 +1,5 @@
-// Package storagelocation provides options for storage subscription event queries.
-package storagelocation
+// Package subscription provides options for storage subscription events.
+package subscription
 
 import "github.com/tilebox/tilebox-go/query"
 

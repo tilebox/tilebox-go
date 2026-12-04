@@ -17,18 +17,19 @@ import (
 	tileboxv1 "github.com/tilebox/tilebox-go/protogen/tilebox/v1"
 	workflowsv1 "github.com/tilebox/tilebox-go/protogen/workflows/v1"
 	"github.com/tilebox/tilebox-go/protogen/workflows/v1/workflowsv1connect"
+	"github.com/tilebox/tilebox-go/storage/v1"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/emptypb"
 )
 
 func TestAutomationStorageLocationReference(t *testing.T) {
-	storageLocationID := uuid.MustParse("019e4f3c-4646-7312-b8fe-2e7fa83c1546")
+	const slug = "imagery"
 	automation := protoToAutomation(workflowsv1.AutomationPrototype_builder{
 		StorageEventTriggers: []*workflowsv1.StorageEventTrigger{
 			workflowsv1.StorageEventTrigger_builder{
 				GlobPattern: "data/*.tif",
 				StorageLocation: workflowsv1.StorageLocation_builder{
-					Id: tileboxv1.NewUUID(storageLocationID), Name: "Imagery",
+					Slug: slug, Name: "Imagery",
 					Reference: workflowsv1.StorageLocationReference_builder{
 						Type:      workflowsv1.StorageType_STORAGE_TYPE_GCS,
 						GcsBucket: workflowsv1.GCSBucketReference_builder{Bucket: "bucket", ProjectId: "project", Location: "EU"}.Build(),
@@ -40,18 +41,15 @@ func TestAutomationStorageLocationReference(t *testing.T) {
 	require.Len(t, automation.StorageEventTriggers, 1)
 	assert.Equal(t, "data/*.tif", automation.StorageEventTriggers[0].GlobPattern)
 	location := automation.StorageEventTriggers[0].StorageLocation
-	assert.Equal(t, storageLocationID, location.ID)
+	assert.Equal(t, slug, location.Slug)
 	assert.Equal(t, "Imagery", location.Name)
-	assert.Equal(t, &StorageLocationReference{
-		Type: StorageTypeGCS, GCSBucket: &GCSBucketReference{Bucket: "bucket", ProjectID: "project", Location: "EU"},
-	}, location.Reference)
+	assert.Equal(t, &storage.GCSBucketReference{Bucket: "bucket", ProjectID: "project", Location: "EU"}, location.Reference)
 }
 
 func TestAutomationClientWrites(t *testing.T) {
 	automationID := uuid.MustParse("019e4f3c-4646-7312-b8fe-2e7fa83c1546")
 	triggerID := uuid.MustParse("019e4f3c-4646-7312-b8fe-2e7fa83c1547")
-	locationID := uuid.MustParse("019e4f3c-4646-7312-b8fe-2e7fa83c1548")
-	secondLocationID := uuid.MustParse("019e4f3c-4646-7312-b8fe-2e7fa83c1549")
+	const locationSlug, secondLocationSlug = "imagery", "metadata"
 	for _, method := range []string{"CreateAutomation", "UpdateAutomation"} {
 		for _, kind := range []string{"cron", "storage"} {
 			t.Run(method+"/"+kind, func(t *testing.T) {
@@ -89,15 +87,15 @@ func TestAutomationClientWrites(t *testing.T) {
 					})
 				} else {
 					input.StorageEventTriggers = []*StorageEventTrigger{
-						{ID: retainedTriggerID, StorageLocation: &StorageLocation{ID: locationID, Name: "Read-only location name"}, GlobPattern: "scenes/**/*.tif"},
-						{StorageLocation: &StorageLocation{ID: secondLocationID}, GlobPattern: "metadata/*.json"},
+						{ID: retainedTriggerID, StorageLocation: &storage.Location{Slug: locationSlug, Name: "Read-only location name"}, GlobPattern: "scenes/**/*.tif"},
+						{StorageLocation: &storage.Location{Slug: secondLocationSlug}, GlobPattern: "metadata/*.json"},
 					}
 					request.SetStorageEventTriggers([]*workflowsv1.StorageEventTrigger{
 						workflowsv1.StorageEventTrigger_builder{
-							Id: tileboxv1.NewUUID(retainedTriggerID), StorageLocation: workflowsv1.StorageLocation_builder{Id: tileboxv1.NewUUID(locationID)}.Build(), GlobPattern: "scenes/**/*.tif",
+							Id: tileboxv1.NewUUID(retainedTriggerID), StorageLocation: workflowsv1.StorageLocation_builder{Slug: locationSlug}.Build(), GlobPattern: "scenes/**/*.tif",
 						}.Build(),
 						workflowsv1.StorageEventTrigger_builder{
-							Id: tileboxv1.NewUUID(uuid.Nil), StorageLocation: workflowsv1.StorageLocation_builder{Id: tileboxv1.NewUUID(secondLocationID)}.Build(), GlobPattern: "metadata/*.json",
+							Id: tileboxv1.NewUUID(uuid.Nil), StorageLocation: workflowsv1.StorageLocation_builder{Slug: secondLocationSlug}.Build(), GlobPattern: "metadata/*.json",
 						}.Build(),
 					})
 				}
@@ -127,9 +125,9 @@ func TestAutomationClientWrites(t *testing.T) {
 				if kind == "storage" {
 					require.Len(t, result.StorageEventTriggers, 2)
 					assert.Equal(t, retainedTriggerID, result.StorageEventTriggers[0].ID)
-					assert.Equal(t, &StorageLocation{ID: locationID}, result.StorageEventTriggers[0].StorageLocation)
+					assert.Equal(t, &storage.Location{Slug: locationSlug}, result.StorageEventTriggers[0].StorageLocation)
 					assert.Equal(t, "scenes/**/*.tif", result.StorageEventTriggers[0].GlobPattern)
-					assert.Equal(t, &StorageLocation{ID: secondLocationID}, result.StorageEventTriggers[1].StorageLocation)
+					assert.Equal(t, &storage.Location{Slug: secondLocationSlug}, result.StorageEventTriggers[1].StorageLocation)
 					assert.Equal(t, "metadata/*.json", result.StorageEventTriggers[1].GlobPattern)
 				} else {
 					assert.Empty(t, result.StorageEventTriggers)

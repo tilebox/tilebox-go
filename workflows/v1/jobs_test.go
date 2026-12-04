@@ -554,6 +554,70 @@ func TestJobClient_QueryWorkflowReferences(t *testing.T) {
 	}
 }
 
+func TestJobClient_QueryTasks(t *testing.T) {
+	jobID, first, second := uuid.New(), uuid.New(), uuid.New()
+	server := connect.NewServer()
+	var requests []*workflowsv1.QueryJobTasksRequest
+	server.Register(connect.Method{
+		Spec: connect.Spec{Procedure: workflowsv1connect.JobServiceQueryJobTasksProcedure, StreamType: connect.StreamTypeUnary},
+		Handler: func(_ context.Context, _ connect.Spec, stream connect.ServerStream) error {
+			var req workflowsv1.QueryJobTasksRequest
+			if err := stream.Receive(&req); err != nil {
+				return err
+			}
+			requests = append(requests, &req)
+			if req.GetJobId().AsUUID() != jobID {
+				return connect.NewError(connect.CodeNotFound, "job not found")
+			}
+			if req.GetPage().GetStartingAfter().AsUUID() == first {
+				return stream.Send(workflowsv1.QueryJobTasksResponse_builder{
+					Tasks: []*workflowsv1.TaskSummary{workflowsv1.TaskSummary_builder{Id: tileboxv1.NewUUID(second), ParentId: tileboxv1.NewUUID(first)}.Build()},
+				}.Build())
+			}
+			return stream.Send(workflowsv1.QueryJobTasksResponse_builder{
+				Tasks:    []*workflowsv1.TaskSummary{workflowsv1.TaskSummary_builder{Id: tileboxv1.NewUUID(first)}.Build()},
+				NextPage: tileboxv1.Pagination_builder{StartingAfter: tileboxv1.NewUUID(first)}.Build(),
+			}.Build())
+		},
+	})
+	jobs := NewClient(client.New(client.WithTransport(connectinprocess.New(server)))).Jobs
+	page, err := jobs.QueryTasksPage(t.Context(), jobID)
+	require.NoError(t, err)
+	require.Len(t, requests, 1)
+	assert.False(t, requests[0].HasPage())
+	assert.False(t, requests[0].HasFilters())
+	require.NotNil(t, page.NextCursor)
+	assert.Equal(t, first, page.NextCursor.StartingAfter())
+	page, err = jobs.QueryTasksPage(t.Context(), jobID, job.WithCursor(page.NextCursor))
+	require.NoError(t, err)
+	assert.Nil(t, page.NextCursor)
+	require.Len(t, page.Tasks, 1)
+	assert.Equal(t, &first, page.Tasks[0].ParentID)
+
+	requests = nil
+	seq := jobs.QueryTasks(t.Context(), jobID, job.WithLimit(2), job.WithTaskStates(job.TaskFailed), job.WithTaskStates(job.TaskFailedOptional), job.WithTaskDisplay("worker"))
+	assert.Empty(t, requests)
+	tasks, err := Collect(seq)
+	require.NoError(t, err)
+	require.Len(t, tasks, 2)
+	assert.Equal(t, first, tasks[0].ID)
+	assert.Equal(t, second, tasks[1].ID)
+	require.Len(t, requests, 2)
+	for i, request := range requests {
+		assert.Equal(t, int64(2-i), request.GetPage().GetLimit())
+		assert.Equal(t, "worker", request.GetFilters().GetDisplay())
+		assert.Equal(t, []workflowsv1.TaskState{workflowsv1.TaskState_TASK_STATE_FAILED, workflowsv1.TaskState_TASK_STATE_FAILED_OPTIONAL}, request.GetFilters().GetStates())
+	}
+	requests = nil
+	tasks, err = Collect(jobs.QueryTasks(t.Context(), jobID, job.WithLimit(1)))
+	require.NoError(t, err)
+	assert.Len(t, tasks, 1)
+	assert.Len(t, requests, 1)
+	_, err = Collect(jobs.QueryTasks(t.Context(), uuid.New()))
+	require.Error(t, err)
+	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
+}
+
 func TestJobClient_CountLogs(t *testing.T) {
 	jobID, taskID := uuid.New(), uuid.New()
 	for _, test := range []struct {

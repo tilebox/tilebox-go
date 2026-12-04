@@ -189,6 +189,13 @@ type JobTaskPage struct {
 	PrefetchedChildPages []*JobTaskPage
 }
 
+// JobTaskQueryPage contains matching tasks at any depth, ordered by ascending task ID.
+type JobTaskQueryPage struct {
+	Tasks []*JobTask
+	// NextCursor continues this query with the same job and filters, or is nil on the last page.
+	NextCursor *job.Cursor
+}
+
 // LogPage is a single page of log records returned by a manual page query.
 type LogPage struct {
 	// Logs is the list of log records in this page.
@@ -283,6 +290,15 @@ type JobClient interface {
 	//   - job.WithLimit: limits the number of tasks returned in this page. Defaults to the server default.
 	//   - job.WithPrefetchChildren: includes the first child page for each task returned in this page. (Optional)
 	ListTasksPage(ctx context.Context, jobID uuid.UUID, options ...job.TaskPageOption) (*JobTaskPage, error)
+
+	// QueryTasks returns user-visible tasks at any depth in ascending task ID order.
+	// Combine job.WithTaskStates and job.WithTaskDisplay to require both filters to match.
+	// Pagination is automatic; job.WithCursor sets the starting point and job.WithLimit caps the total.
+	QueryTasks(ctx context.Context, jobID uuid.UUID, options ...job.TaskQueryOption) iter.Seq2[*JobTask, error]
+
+	// QueryTasksPage returns one flat page using the same filters as QueryTasks.
+	// job.WithLimit caps the page size; use job.WithCursor to resume with the same filters.
+	QueryTasksPage(ctx context.Context, jobID uuid.UUID, options ...job.TaskQueryOption) (*JobTaskQueryPage, error)
 
 	// Retry retries a job.
 	//
@@ -479,6 +495,45 @@ func (c jobClient) ListTasksPage(ctx context.Context, jobID uuid.UUID, options .
 	return c.listTasksPage(ctx, jobID, opts)
 }
 
+func (c jobClient) QueryTasks(ctx context.Context, jobID uuid.UUID, options ...job.TaskQueryOption) iter.Seq2[*JobTask, error] {
+	return func(yield func(*JobTask, error) bool) {
+		var opts job.TaskQueryOptions
+		for _, option := range options {
+			option.ApplyTaskQueryOption(&opts)
+		}
+		for {
+			page, err := c.queryTasksPage(ctx, jobID, &opts)
+			if err != nil {
+				yield(nil, err)
+				return
+			}
+			for _, task := range page.Tasks {
+				if !yield(task, nil) {
+					return
+				}
+				if opts.Limit > 0 {
+					opts.Limit--
+					if opts.Limit == 0 {
+						return
+					}
+				}
+			}
+			if page.NextCursor == nil {
+				return
+			}
+			opts.Cursor = page.NextCursor
+		}
+	}
+}
+
+func (c jobClient) QueryTasksPage(ctx context.Context, jobID uuid.UUID, options ...job.TaskQueryOption) (*JobTaskQueryPage, error) {
+	var opts job.TaskQueryOptions
+	for _, option := range options {
+		option.ApplyTaskQueryOption(&opts)
+	}
+	return c.queryTasksPage(ctx, jobID, &opts)
+}
+
 func (c jobClient) Retry(ctx context.Context, jobID uuid.UUID) (int64, error) {
 	response, err := c.service.RetryJob(ctx, jobID)
 	if err != nil {
@@ -671,6 +726,25 @@ func (c jobClient) QuerySpansPage(ctx context.Context, jobID uuid.UUID, options 
 		option.ApplyTelemetryQueryOption(opts)
 	}
 	return c.querySpansPage(ctx, jobID, opts)
+}
+
+func (c jobClient) queryTasksPage(ctx context.Context, jobID uuid.UUID, opts *job.TaskQueryOptions) (*JobTaskQueryPage, error) {
+	var filters *workflowsv1.JobTaskQueryFilters
+	if len(opts.States) > 0 || opts.Display != "" {
+		filters = workflowsv1.JobTaskQueryFilters_builder{
+			States:  lo.Map(opts.States, func(state job.TaskState, _ int) workflowsv1.TaskState { return workflowsv1.TaskState(state) }),
+			Display: opts.Display,
+		}.Build()
+	}
+	response, err := c.service.QueryJobTasks(ctx, jobID, filters, paginationFromOptions(opts.Limit, opts.Cursor))
+	if err != nil {
+		return nil, err
+	}
+	tasks := make([]*JobTask, 0, len(response.GetTasks()))
+	for _, task := range response.GetTasks() {
+		tasks = append(tasks, protoToJobTask(task))
+	}
+	return &JobTaskQueryPage{Tasks: tasks, NextCursor: cursorFromPagination(response.GetNextPage())}, nil
 }
 
 func (c jobClient) querySpansPage(ctx context.Context, jobID uuid.UUID, opts *job.TelemetryQueryOptions) (*SpanPage, error) {

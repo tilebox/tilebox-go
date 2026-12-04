@@ -24,6 +24,7 @@ const (
 	JobService_SubmitJob_FullMethodName         = "/workflows.v1.JobService/SubmitJob"
 	JobService_GetJob_FullMethodName            = "/workflows.v1.JobService/GetJob"
 	JobService_ListJobTasks_FullMethodName      = "/workflows.v1.JobService/ListJobTasks"
+	JobService_QueryJobTasks_FullMethodName     = "/workflows.v1.JobService/QueryJobTasks"
 	JobService_RetryJob_FullMethodName          = "/workflows.v1.JobService/RetryJob"
 	JobService_CancelJob_FullMethodName         = "/workflows.v1.JobService/CancelJob"
 	JobService_VisualizeJob_FullMethodName      = "/workflows.v1.JobService/VisualizeJob"
@@ -43,6 +44,7 @@ type JobServiceClient interface {
 	SubmitJob(ctx context.Context, in *SubmitJobRequest, opts ...grpc.CallOption) (*Job, error)
 	GetJob(ctx context.Context, in *GetJobRequest, opts ...grpc.CallOption) (*Job, error)
 	ListJobTasks(ctx context.Context, in *ListJobTasksRequest, opts ...grpc.CallOption) (*ListJobTasksResponse, error)
+	QueryJobTasks(ctx context.Context, in *QueryJobTasksRequest, opts ...grpc.CallOption) (*QueryJobTasksResponse, error)
 	RetryJob(ctx context.Context, in *RetryJobRequest, opts ...grpc.CallOption) (*RetryJobResponse, error)
 	CancelJob(ctx context.Context, in *CancelJobRequest, opts ...grpc.CallOption) (*CancelJobResponse, error)
 	VisualizeJob(ctx context.Context, in *VisualizeJobRequest, opts ...grpc.CallOption) (*Diagram, error)
@@ -85,6 +87,16 @@ func (c *jobServiceClient) ListJobTasks(ctx context.Context, in *ListJobTasksReq
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListJobTasksResponse)
 	err := c.cc.Invoke(ctx, JobService_ListJobTasks_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *jobServiceClient) QueryJobTasks(ctx context.Context, in *QueryJobTasksRequest, opts ...grpc.CallOption) (*QueryJobTasksResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(QueryJobTasksResponse)
+	err := c.cc.Invoke(ctx, JobService_QueryJobTasks_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -180,6 +192,7 @@ type JobServiceServer interface {
 	SubmitJob(context.Context, *SubmitJobRequest) (*Job, error)
 	GetJob(context.Context, *GetJobRequest) (*Job, error)
 	ListJobTasks(context.Context, *ListJobTasksRequest) (*ListJobTasksResponse, error)
+	QueryJobTasks(context.Context, *QueryJobTasksRequest) (*QueryJobTasksResponse, error)
 	RetryJob(context.Context, *RetryJobRequest) (*RetryJobResponse, error)
 	CancelJob(context.Context, *CancelJobRequest) (*CancelJobResponse, error)
 	VisualizeJob(context.Context, *VisualizeJobRequest) (*Diagram, error)
@@ -206,6 +219,9 @@ func (UnimplementedJobServiceServer) GetJob(context.Context, *GetJobRequest) (*J
 }
 func (UnimplementedJobServiceServer) ListJobTasks(context.Context, *ListJobTasksRequest) (*ListJobTasksResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListJobTasks not implemented")
+}
+func (UnimplementedJobServiceServer) QueryJobTasks(context.Context, *QueryJobTasksRequest) (*QueryJobTasksResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method QueryJobTasks not implemented")
 }
 func (UnimplementedJobServiceServer) RetryJob(context.Context, *RetryJobRequest) (*RetryJobResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RetryJob not implemented")
@@ -302,6 +318,24 @@ func _JobService_ListJobTasks_Handler(srv interface{}, ctx context.Context, dec 
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(JobServiceServer).ListJobTasks(ctx, req.(*ListJobTasksRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _JobService_QueryJobTasks_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryJobTasksRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(JobServiceServer).QueryJobTasks(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: JobService_QueryJobTasks_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(JobServiceServer).QueryJobTasks(ctx, req.(*QueryJobTasksRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -468,6 +502,10 @@ var JobService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListJobTasks",
 			Handler:    _JobService_ListJobTasks_Handler,
+		},
+		{
+			MethodName: "QueryJobTasks",
+			Handler:    _JobService_QueryJobTasks_Handler,
 		},
 		{
 			MethodName: "RetryJob",

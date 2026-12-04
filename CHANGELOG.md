@@ -7,8 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-04
+
+### Added
+
+- `storage/v1`: Manage locations and their default browsing prefixes, test saved access or a draft `LocationSpec`, and list objects by prefix through Tilebox. The optional `storage/v1/bucket` adapter opens AWS S3, GCS, Azure Blob, Cloudflare R2, Tigris, and custom S3 locations as Go Cloud buckets and renews expiring Tilebox sessions on demand. Delegated sessions use the location’s configured permissions by default; pass `bucket.WithReadAccess()` for read-only access. Use `os.OpenRoot` for local directories. Set `AWSS3BucketReference.RequesterPays` to accept AWS Requester Pays charges for authenticated S3 requests.
+- `workflows`: Query tasks across a job's entire tree with `Jobs.QueryTasks` or `QueryTasksPage`, filtering by state and display text.
+- `datasets`: Read catalog metadata and its optional details action through `Dataset.Presentation`; set or clear it with `WithPresentation`.
+
 ### Changed
 
+- **Breaking:** `workflows.Client.StorageLocations` has been split. Manage locations with `storage.NewClient(rpcClient)` from `storage/v1`. Use `storage.Client.Subscriptions` for subscriptions and notifications, and `storage/v1/subscription` for event-list options. Use the location slug for management, subscriptions, and automation triggers. For UUIDs in triggered job inputs, use `GetByID` or `bucket.OpenBucketByID`. Subscription IDs remain UUIDs. Updating a location without a reference preserves access; supplying a reference without access removes saved credentials. Requires a backend supporting slug-based locations. The bucket adapter requires access sessions with a location ID and an explicit cloud credential mode.
+- **Breaking:** Custom `JobClient`, `JobService`, and generated storage-location or job RPC implementations must match the updated interfaces. Generated `TriggeredStorageEvent` exposes `ObjectKey` for the path relative to the storage root.
+- `datasets`: Collection names must not contain commas when creating or looking up a collection by name.
 - `workflows`: Polling runners count executor errors and failed results against the task's retry limit. Custom executors that stop work for shutdown or local cancellation should return or wrap `ErrTaskInterrupted` instead of returning a generic error or setting `WasWorkflowError` to false.
 
 ## [0.20.1] - 2026-11-16
@@ -325,7 +336,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added support for Tilebox Observability, including logging and tracing helpers.
 - Added examples for using the library.
 
-[Unreleased]: https://github.com/tilebox/tilebox-go/compare/v0.20.1...HEAD
+[Unreleased]: https://github.com/tilebox/tilebox-go/compare/v0.21.0...HEAD
+[0.21.0]: https://github.com/tilebox/tilebox-go/compare/v0.20.1...v0.21.0
 [0.20.1]: https://github.com/tilebox/tilebox-go/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/tilebox/tilebox-go/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/tilebox/tilebox-go/compare/v0.18.0...v0.19.0

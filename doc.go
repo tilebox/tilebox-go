@@ -4,6 +4,8 @@
 //
 //	import "github.com/tilebox/tilebox-go/client" // Shared RPC client configuration
 //	import "github.com/tilebox/tilebox-go/datasets/v1" // When using Datasets
+//	import "github.com/tilebox/tilebox-go/storage/v1" // When managing storage locations or listing objects
+//	import "github.com/tilebox/tilebox-go/storage/v1/bucket" // When opening a Go Cloud bucket
 //	import "github.com/tilebox/tilebox-go/workflows/v1" // When using Workflows
 //	import "github.com/tilebox/tilebox-go/observability" // When using observability helpers
 //	import "github.com/tilebox/tilebox-go/observability/logger" // When using logging helpers
@@ -14,6 +16,7 @@
 //
 //	rpcClient := client.New()
 //	datasetsClient := datasets.NewClient(rpcClient)
+//	storageClient := storage.NewClient(rpcClient)
 //	workflowsClient := workflows.NewClient(rpcClient)
 //
 // Configure URL, authentication, metadata, transport, and retries through client.New

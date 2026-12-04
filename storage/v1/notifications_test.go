@@ -1,4 +1,4 @@
-package workflows
+package storage
 
 import (
 	"context"
@@ -80,7 +80,7 @@ func TestNotifyObjectCreatedSharedTransport(t *testing.T) {
 				options = append(options, client.WithRetryPolicy(*test.policy))
 			}
 			c := NewClient(client.New(options...))
-			err := c.StorageLocations.NotifyObjectCreated(t.Context(), id, "incoming/scene.tif", time.Time{})
+			err := c.Subscriptions.NotifyObjectCreated(t.Context(), id, "incoming/scene.tif", time.Time{})
 			if test.wantError {
 				require.Error(t, err)
 				assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
@@ -109,7 +109,7 @@ func TestNotifyObjectCreatedCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	done := make(chan error, 1)
-	go func() { done <- c.StorageLocations.NotifyObjectCreated(ctx, uuid.New(), "file.tif", time.Time{}) }()
+	go func() { done <- c.Subscriptions.NotifyObjectCreated(ctx, uuid.New(), "file.tif", time.Time{}) }()
 	select {
 	case <-started:
 	case <-time.After(5 * time.Second):

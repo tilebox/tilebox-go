@@ -32,6 +32,8 @@ const (
 	JobServiceGetJobProcedure = "/workflows.v1.JobService/GetJob"
 	// JobServiceListJobTasksProcedure is the procedure name of the JobService's ListJobTasks RPC.
 	JobServiceListJobTasksProcedure = "/workflows.v1.JobService/ListJobTasks"
+	// JobServiceQueryJobTasksProcedure is the procedure name of the JobService's QueryJobTasks RPC.
+	JobServiceQueryJobTasksProcedure = "/workflows.v1.JobService/QueryJobTasks"
 	// JobServiceRetryJobProcedure is the procedure name of the JobService's RetryJob RPC.
 	JobServiceRetryJobProcedure = "/workflows.v1.JobService/RetryJob"
 	// JobServiceCancelJobProcedure is the procedure name of the JobService's CancelJob RPC.
@@ -72,6 +74,13 @@ var (
 			StreamType: connect.StreamTypeUnary,
 			Schema:     v1.File_workflows_v1_job_proto.Services().ByName("JobService").Methods().ByName("ListJobTasks"),
 			Procedure:  JobServiceListJobTasksProcedure,
+		}
+	})
+	jobServiceQueryJobTasksSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_workflows_v1_job_proto.Services().ByName("JobService").Methods().ByName("QueryJobTasks"),
+			Procedure:  JobServiceQueryJobTasksProcedure,
 		}
 	})
 	jobServiceRetryJobSpec = sync.OnceValue(func() connect.Spec {
@@ -137,6 +146,7 @@ type JobServiceClient interface {
 	SubmitJob(context.Context, *v1.SubmitJobRequest) (*v1.Job, error)
 	GetJob(context.Context, *v1.GetJobRequest) (*v1.Job, error)
 	ListJobTasks(context.Context, *v1.ListJobTasksRequest) (*v1.ListJobTasksResponse, error)
+	QueryJobTasks(context.Context, *v1.QueryJobTasksRequest) (*v1.QueryJobTasksResponse, error)
 	RetryJob(context.Context, *v1.RetryJobRequest) (*v1.RetryJobResponse, error)
 	CancelJob(context.Context, *v1.CancelJobRequest) (*v1.CancelJobResponse, error)
 	VisualizeJob(context.Context, *v1.VisualizeJobRequest) (*v1.Diagram, error)
@@ -158,6 +168,7 @@ type JobServiceHandler interface {
 	SubmitJob(context.Context, *v1.SubmitJobRequest) (*v1.Job, error)
 	GetJob(context.Context, *v1.GetJobRequest) (*v1.Job, error)
 	ListJobTasks(context.Context, *v1.ListJobTasksRequest) (*v1.ListJobTasksResponse, error)
+	QueryJobTasks(context.Context, *v1.QueryJobTasksRequest) (*v1.QueryJobTasksResponse, error)
 	RetryJob(context.Context, *v1.RetryJobRequest) (*v1.RetryJobResponse, error)
 	CancelJob(context.Context, *v1.CancelJobRequest) (*v1.CancelJobResponse, error)
 	VisualizeJob(context.Context, *v1.VisualizeJobRequest) (*v1.Diagram, error)
@@ -175,6 +186,7 @@ func RegisterJobServiceHandler(server *connect.Server, svc JobServiceHandler) {
 		connect.Method{Spec: jobServiceSubmitJobSpec(), Handler: adapter.submitJob},
 		connect.Method{Spec: jobServiceGetJobSpec(), Handler: adapter.getJob},
 		connect.Method{Spec: jobServiceListJobTasksSpec(), Handler: adapter.listJobTasks},
+		connect.Method{Spec: jobServiceQueryJobTasksSpec(), Handler: adapter.queryJobTasks},
 		connect.Method{Spec: jobServiceRetryJobSpec(), Handler: adapter.retryJob},
 		connect.Method{Spec: jobServiceCancelJobSpec(), Handler: adapter.cancelJob},
 		connect.Method{Spec: jobServiceVisualizeJobSpec(), Handler: adapter.visualizeJob},
@@ -199,6 +211,10 @@ func (UnimplementedJobServiceHandler) GetJob(context.Context, *v1.GetJobRequest)
 
 func (UnimplementedJobServiceHandler) ListJobTasks(context.Context, *v1.ListJobTasksRequest) (*v1.ListJobTasksResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "workflows.v1.JobService.ListJobTasks is not implemented")
+}
+
+func (UnimplementedJobServiceHandler) QueryJobTasks(context.Context, *v1.QueryJobTasksRequest) (*v1.QueryJobTasksResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "workflows.v1.JobService.QueryJobTasks is not implemented")
 }
 
 func (UnimplementedJobServiceHandler) RetryJob(context.Context, *v1.RetryJobRequest) (*v1.RetryJobResponse, error) {
@@ -256,6 +272,14 @@ func (c *jobServiceClient) GetJob(ctx context.Context, req *v1.GetJobRequest) (*
 func (c *jobServiceClient) ListJobTasks(ctx context.Context, req *v1.ListJobTasksRequest) (*v1.ListJobTasksResponse, error) {
 	var res v1.ListJobTasksResponse
 	if err := c.client.CallUnary(ctx, jobServiceListJobTasksSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *jobServiceClient) QueryJobTasks(ctx context.Context, req *v1.QueryJobTasksRequest) (*v1.QueryJobTasksResponse, error) {
+	var res v1.QueryJobTasksResponse
+	if err := c.client.CallUnary(ctx, jobServiceQueryJobTasksSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -357,6 +381,18 @@ func (h jobServiceHandler) listJobTasks(ctx context.Context, _ connect.Spec, str
 		return err
 	}
 	res, err := h.svc.ListJobTasks(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h jobServiceHandler) queryJobTasks(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.QueryJobTasksRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.QueryJobTasks(ctx, &req)
 	if err != nil {
 		return err
 	}

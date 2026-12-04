@@ -581,13 +581,13 @@ var File_datasets_v1_collections_proto protoreflect.FileDescriptor
 
 const file_datasets_v1_collections_proto_rawDesc = "" +
 	"\n" +
-	"\x1ddatasets/v1/collections.proto\x12\vdatasets.v1\x1a\x1bbuf/validate/validate.proto\x1a\x16datasets/v1/core.proto\x1a\x13tilebox/v1/id.proto\"m\n" +
+	"\x1ddatasets/v1/collections.proto\x12\vdatasets.v1\x1a\x1bbuf/validate/validate.proto\x1a\x16datasets/v1/core.proto\x1a\x13tilebox/v1/id.proto\"t\n" +
 	"\x17CreateCollectionRequest\x125\n" +
 	"\n" +
-	"dataset_id\x18\x01 \x01(\v2\x0e.tilebox.v1.IDB\x06\xbaH\x03\xc8\x01\x01R\tdatasetId\x12\x1b\n" +
-	"\x04name\x18\x02 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x04name\"\xd1\x01\n" +
-	"\x1aGetCollectionByNameRequest\x120\n" +
-	"\x0fcollection_name\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x0ecollectionName\x12+\n" +
+	"dataset_id\x18\x01 \x01(\v2\x0e.tilebox.v1.IDB\x06\xbaH\x03\xc8\x01\x01R\tdatasetId\x12\"\n" +
+	"\x04name\x18\x02 \x01(\tB\x0e\xbaH\vr\t2\a^[^,]+$R\x04name\"\xd8\x01\n" +
+	"\x1aGetCollectionByNameRequest\x127\n" +
+	"\x0fcollection_name\x18\x01 \x01(\tB\x0e\xbaH\vr\t2\a^[^,]+$R\x0ecollectionName\x12+\n" +
 	"\x11with_availability\x18\x02 \x01(\bR\x10withAvailability\x12\x1d\n" +
 	"\n" +
 	"with_count\x18\x03 \x01(\bR\twithCount\x125\n" +

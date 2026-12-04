@@ -1053,6 +1053,286 @@ func (b0 ListJobTasksResponse_builder) Build() *ListJobTasksResponse {
 	return m0
 }
 
+// JobTaskQueryFilters restricts which tasks match. All supplied filters must match.
+type JobTaskQueryFilters struct {
+	state              protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_States  []TaskState            `protobuf:"varint,1,rep,packed,name=states,enum=workflows.v1.TaskState"`
+	xxx_hidden_Display string                 `protobuf:"bytes,2,opt,name=display"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *JobTaskQueryFilters) Reset() {
+	*x = JobTaskQueryFilters{}
+	mi := &file_workflows_v1_job_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *JobTaskQueryFilters) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*JobTaskQueryFilters) ProtoMessage() {}
+
+func (x *JobTaskQueryFilters) ProtoReflect() protoreflect.Message {
+	mi := &file_workflows_v1_job_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *JobTaskQueryFilters) GetStates() []TaskState {
+	if x != nil {
+		return x.xxx_hidden_States
+	}
+	return nil
+}
+
+func (x *JobTaskQueryFilters) GetDisplay() string {
+	if x != nil {
+		return x.xxx_hidden_Display
+	}
+	return ""
+}
+
+func (x *JobTaskQueryFilters) SetStates(v []TaskState) {
+	x.xxx_hidden_States = v
+}
+
+func (x *JobTaskQueryFilters) SetDisplay(v string) {
+	x.xxx_hidden_Display = v
+}
+
+type JobTaskQueryFilters_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Filter tasks by task states. An empty list matches all states.
+	// FAILED does not include FAILED_OPTIONAL.
+	States []TaskState
+	// Filter tasks by display text. Empty means no display filter.
+	Display string
+}
+
+func (b0 JobTaskQueryFilters_builder) Build() *JobTaskQueryFilters {
+	m0 := &JobTaskQueryFilters{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_States = b.States
+	x.xxx_hidden_Display = b.Display
+	return m0
+}
+
+// QueryJobTasksRequest selects user-visible tasks at any depth in a single job.
+type QueryJobTasksRequest struct {
+	state              protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_JobId   *v1.ID                 `protobuf:"bytes,1,opt,name=job_id,json=jobId"`
+	xxx_hidden_Filters *JobTaskQueryFilters   `protobuf:"bytes,2,opt,name=filters"`
+	xxx_hidden_Page    *v1.Pagination         `protobuf:"bytes,3,opt,name=page"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *QueryJobTasksRequest) Reset() {
+	*x = QueryJobTasksRequest{}
+	mi := &file_workflows_v1_job_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *QueryJobTasksRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*QueryJobTasksRequest) ProtoMessage() {}
+
+func (x *QueryJobTasksRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_workflows_v1_job_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *QueryJobTasksRequest) GetJobId() *v1.ID {
+	if x != nil {
+		return x.xxx_hidden_JobId
+	}
+	return nil
+}
+
+func (x *QueryJobTasksRequest) GetFilters() *JobTaskQueryFilters {
+	if x != nil {
+		return x.xxx_hidden_Filters
+	}
+	return nil
+}
+
+func (x *QueryJobTasksRequest) GetPage() *v1.Pagination {
+	if x != nil {
+		return x.xxx_hidden_Page
+	}
+	return nil
+}
+
+func (x *QueryJobTasksRequest) SetJobId(v *v1.ID) {
+	x.xxx_hidden_JobId = v
+}
+
+func (x *QueryJobTasksRequest) SetFilters(v *JobTaskQueryFilters) {
+	x.xxx_hidden_Filters = v
+}
+
+func (x *QueryJobTasksRequest) SetPage(v *v1.Pagination) {
+	x.xxx_hidden_Page = v
+}
+
+func (x *QueryJobTasksRequest) HasJobId() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_JobId != nil
+}
+
+func (x *QueryJobTasksRequest) HasFilters() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Filters != nil
+}
+
+func (x *QueryJobTasksRequest) HasPage() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Page != nil
+}
+
+func (x *QueryJobTasksRequest) ClearJobId() {
+	x.xxx_hidden_JobId = nil
+}
+
+func (x *QueryJobTasksRequest) ClearFilters() {
+	x.xxx_hidden_Filters = nil
+}
+
+func (x *QueryJobTasksRequest) ClearPage() {
+	x.xxx_hidden_Page = nil
+}
+
+type QueryJobTasksRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	JobId   *v1.ID
+	Filters *JobTaskQueryFilters
+	Page    *v1.Pagination
+}
+
+func (b0 QueryJobTasksRequest_builder) Build() *QueryJobTasksRequest {
+	m0 := &QueryJobTasksRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_JobId = b.JobId
+	x.xxx_hidden_Filters = b.Filters
+	x.xxx_hidden_Page = b.Page
+	return m0
+}
+
+// QueryJobTasksResponse contains a flat page of matching tasks across the job.
+type QueryJobTasksResponse struct {
+	state               protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Tasks    *[]*TaskSummary        `protobuf:"bytes,1,rep,name=tasks"`
+	xxx_hidden_NextPage *v1.Pagination         `protobuf:"bytes,2,opt,name=next_page,json=nextPage"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *QueryJobTasksResponse) Reset() {
+	*x = QueryJobTasksResponse{}
+	mi := &file_workflows_v1_job_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *QueryJobTasksResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*QueryJobTasksResponse) ProtoMessage() {}
+
+func (x *QueryJobTasksResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_workflows_v1_job_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *QueryJobTasksResponse) GetTasks() []*TaskSummary {
+	if x != nil {
+		if x.xxx_hidden_Tasks != nil {
+			return *x.xxx_hidden_Tasks
+		}
+	}
+	return nil
+}
+
+func (x *QueryJobTasksResponse) GetNextPage() *v1.Pagination {
+	if x != nil {
+		return x.xxx_hidden_NextPage
+	}
+	return nil
+}
+
+func (x *QueryJobTasksResponse) SetTasks(v []*TaskSummary) {
+	x.xxx_hidden_Tasks = &v
+}
+
+func (x *QueryJobTasksResponse) SetNextPage(v *v1.Pagination) {
+	x.xxx_hidden_NextPage = v
+}
+
+func (x *QueryJobTasksResponse) HasNextPage() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_NextPage != nil
+}
+
+func (x *QueryJobTasksResponse) ClearNextPage() {
+	x.xxx_hidden_NextPage = nil
+}
+
+type QueryJobTasksResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Matching tasks, ordered by ascending task ID.
+	Tasks    []*TaskSummary
+	NextPage *v1.Pagination
+}
+
+func (b0 QueryJobTasksResponse_builder) Build() *QueryJobTasksResponse {
+	m0 := &QueryJobTasksResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Tasks = &b.Tasks
+	x.xxx_hidden_NextPage = b.NextPage
+	return m0
+}
+
 // RetryJobRequest requests a retry of a job that has failed.
 type RetryJobRequest struct {
 	state            protoimpl.MessageState `protogen:"opaque.v1"`
@@ -1063,7 +1343,7 @@ type RetryJobRequest struct {
 
 func (x *RetryJobRequest) Reset() {
 	*x = RetryJobRequest{}
-	mi := &file_workflows_v1_job_proto_msgTypes[7]
+	mi := &file_workflows_v1_job_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1075,7 +1355,7 @@ func (x *RetryJobRequest) String() string {
 func (*RetryJobRequest) ProtoMessage() {}
 
 func (x *RetryJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_job_proto_msgTypes[7]
+	mi := &file_workflows_v1_job_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1133,7 +1413,7 @@ type RetryJobResponse struct {
 
 func (x *RetryJobResponse) Reset() {
 	*x = RetryJobResponse{}
-	mi := &file_workflows_v1_job_proto_msgTypes[8]
+	mi := &file_workflows_v1_job_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1145,7 +1425,7 @@ func (x *RetryJobResponse) String() string {
 func (*RetryJobResponse) ProtoMessage() {}
 
 func (x *RetryJobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_job_proto_msgTypes[8]
+	mi := &file_workflows_v1_job_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1192,7 +1472,7 @@ type CancelJobRequest struct {
 
 func (x *CancelJobRequest) Reset() {
 	*x = CancelJobRequest{}
-	mi := &file_workflows_v1_job_proto_msgTypes[9]
+	mi := &file_workflows_v1_job_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1204,7 +1484,7 @@ func (x *CancelJobRequest) String() string {
 func (*CancelJobRequest) ProtoMessage() {}
 
 func (x *CancelJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_job_proto_msgTypes[9]
+	mi := &file_workflows_v1_job_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1261,7 +1541,7 @@ type CancelJobResponse struct {
 
 func (x *CancelJobResponse) Reset() {
 	*x = CancelJobResponse{}
-	mi := &file_workflows_v1_job_proto_msgTypes[10]
+	mi := &file_workflows_v1_job_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1273,7 +1553,7 @@ func (x *CancelJobResponse) String() string {
 func (*CancelJobResponse) ProtoMessage() {}
 
 func (x *CancelJobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_job_proto_msgTypes[10]
+	mi := &file_workflows_v1_job_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1309,7 +1589,7 @@ type VisualizeJobRequest struct {
 
 func (x *VisualizeJobRequest) Reset() {
 	*x = VisualizeJobRequest{}
-	mi := &file_workflows_v1_job_proto_msgTypes[11]
+	mi := &file_workflows_v1_job_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1321,7 +1601,7 @@ func (x *VisualizeJobRequest) String() string {
 func (*VisualizeJobRequest) ProtoMessage() {}
 
 func (x *VisualizeJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_job_proto_msgTypes[11]
+	mi := &file_workflows_v1_job_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1439,7 +1719,7 @@ type QueryFilters struct {
 
 func (x *QueryFilters) Reset() {
 	*x = QueryFilters{}
-	mi := &file_workflows_v1_job_proto_msgTypes[12]
+	mi := &file_workflows_v1_job_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1451,7 +1731,7 @@ func (x *QueryFilters) String() string {
 func (*QueryFilters) ProtoMessage() {}
 
 func (x *QueryFilters) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_job_proto_msgTypes[12]
+	mi := &file_workflows_v1_job_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1628,7 +1908,7 @@ type QueryJobsRequest struct {
 
 func (x *QueryJobsRequest) Reset() {
 	*x = QueryJobsRequest{}
-	mi := &file_workflows_v1_job_proto_msgTypes[13]
+	mi := &file_workflows_v1_job_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1640,7 +1920,7 @@ func (x *QueryJobsRequest) String() string {
 func (*QueryJobsRequest) ProtoMessage() {}
 
 func (x *QueryJobsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_job_proto_msgTypes[13]
+	mi := &file_workflows_v1_job_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1738,7 +2018,7 @@ type QueryJobsResponse struct {
 
 func (x *QueryJobsResponse) Reset() {
 	*x = QueryJobsResponse{}
-	mi := &file_workflows_v1_job_proto_msgTypes[14]
+	mi := &file_workflows_v1_job_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1750,7 +2030,7 @@ func (x *QueryJobsResponse) String() string {
 func (*QueryJobsResponse) ProtoMessage() {}
 
 func (x *QueryJobsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_job_proto_msgTypes[14]
+	mi := &file_workflows_v1_job_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1824,7 +2104,7 @@ type GetJobPrototypeRequest struct {
 
 func (x *GetJobPrototypeRequest) Reset() {
 	*x = GetJobPrototypeRequest{}
-	mi := &file_workflows_v1_job_proto_msgTypes[15]
+	mi := &file_workflows_v1_job_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1836,7 +2116,7 @@ func (x *GetJobPrototypeRequest) String() string {
 func (*GetJobPrototypeRequest) ProtoMessage() {}
 
 func (x *GetJobPrototypeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_job_proto_msgTypes[15]
+	mi := &file_workflows_v1_job_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1895,7 +2175,7 @@ type GetJobPrototypeResponse struct {
 
 func (x *GetJobPrototypeResponse) Reset() {
 	*x = GetJobPrototypeResponse{}
-	mi := &file_workflows_v1_job_proto_msgTypes[16]
+	mi := &file_workflows_v1_job_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1907,7 +2187,7 @@ func (x *GetJobPrototypeResponse) String() string {
 func (*GetJobPrototypeResponse) ProtoMessage() {}
 
 func (x *GetJobPrototypeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_job_proto_msgTypes[16]
+	mi := &file_workflows_v1_job_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1972,7 +2252,7 @@ type CloneJobRequest struct {
 
 func (x *CloneJobRequest) Reset() {
 	*x = CloneJobRequest{}
-	mi := &file_workflows_v1_job_proto_msgTypes[17]
+	mi := &file_workflows_v1_job_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1984,7 +2264,7 @@ func (x *CloneJobRequest) String() string {
 func (*CloneJobRequest) ProtoMessage() {}
 
 func (x *CloneJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_job_proto_msgTypes[17]
+	mi := &file_workflows_v1_job_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2072,7 +2352,7 @@ type GetJobStateCountsRequest struct {
 
 func (x *GetJobStateCountsRequest) Reset() {
 	*x = GetJobStateCountsRequest{}
-	mi := &file_workflows_v1_job_proto_msgTypes[18]
+	mi := &file_workflows_v1_job_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2084,7 +2364,7 @@ func (x *GetJobStateCountsRequest) String() string {
 func (*GetJobStateCountsRequest) ProtoMessage() {}
 
 func (x *GetJobStateCountsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_job_proto_msgTypes[18]
+	mi := &file_workflows_v1_job_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2146,7 +2426,7 @@ type GetJobStateCountsResponse struct {
 
 func (x *GetJobStateCountsResponse) Reset() {
 	*x = GetJobStateCountsResponse{}
-	mi := &file_workflows_v1_job_proto_msgTypes[19]
+	mi := &file_workflows_v1_job_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2158,7 +2438,7 @@ func (x *GetJobStateCountsResponse) String() string {
 func (*GetJobStateCountsResponse) ProtoMessage() {}
 
 func (x *GetJobStateCountsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_job_proto_msgTypes[19]
+	mi := &file_workflows_v1_job_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2220,7 +2500,7 @@ type JobStateCount struct {
 
 func (x *JobStateCount) Reset() {
 	*x = JobStateCount{}
-	mi := &file_workflows_v1_job_proto_msgTypes[20]
+	mi := &file_workflows_v1_job_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2232,7 +2512,7 @@ func (x *JobStateCount) String() string {
 func (*JobStateCount) ProtoMessage() {}
 
 func (x *JobStateCount) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_job_proto_msgTypes[20]
+	mi := &file_workflows_v1_job_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2292,7 +2572,7 @@ type GetTaskQueueStatsRequest struct {
 
 func (x *GetTaskQueueStatsRequest) Reset() {
 	*x = GetTaskQueueStatsRequest{}
-	mi := &file_workflows_v1_job_proto_msgTypes[21]
+	mi := &file_workflows_v1_job_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2304,7 +2584,7 @@ func (x *GetTaskQueueStatsRequest) String() string {
 func (*GetTaskQueueStatsRequest) ProtoMessage() {}
 
 func (x *GetTaskQueueStatsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_job_proto_msgTypes[21]
+	mi := &file_workflows_v1_job_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2393,7 +2673,7 @@ type GetTaskQueueStatsResponse struct {
 
 func (x *GetTaskQueueStatsResponse) Reset() {
 	*x = GetTaskQueueStatsResponse{}
-	mi := &file_workflows_v1_job_proto_msgTypes[22]
+	mi := &file_workflows_v1_job_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2405,7 +2685,7 @@ func (x *GetTaskQueueStatsResponse) String() string {
 func (*GetTaskQueueStatsResponse) ProtoMessage() {}
 
 func (x *GetTaskQueueStatsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_job_proto_msgTypes[22]
+	mi := &file_workflows_v1_job_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2543,7 +2823,17 @@ const file_workflows_v1_job_proto_rawDesc = "" +
 	"\tnext_page\x18\x03 \x01(\v2\x16.tilebox.v1.PaginationB\x05\xaa\x01\x02\b\x01R\bnextPage\"\x96\x01\n" +
 	"\x14ListJobTasksResponse\x12-\n" +
 	"\x04page\x18\x01 \x01(\v2\x19.workflows.v1.JobTaskPageR\x04page\x12O\n" +
-	"\x16prefetched_child_pages\x18\x02 \x03(\v2\x19.workflows.v1.JobTaskPageR\x14prefetchedChildPages\"@\n" +
+	"\x16prefetched_child_pages\x18\x02 \x03(\v2\x19.workflows.v1.JobTaskPageR\x14prefetchedChildPages\"i\n" +
+	"\x13JobTaskQueryFilters\x12/\n" +
+	"\x06states\x18\x01 \x03(\x0e2\x17.workflows.v1.TaskStateR\x06states\x12!\n" +
+	"\adisplay\x18\x02 \x01(\tB\a\xbaH\x04r\x02\x18dR\adisplay\"\xb5\x01\n" +
+	"\x14QueryJobTasksRequest\x12-\n" +
+	"\x06job_id\x18\x01 \x01(\v2\x0e.tilebox.v1.IDB\x06\xbaH\x03\xc8\x01\x01R\x05jobId\x12;\n" +
+	"\afilters\x18\x02 \x01(\v2!.workflows.v1.JobTaskQueryFiltersR\afilters\x121\n" +
+	"\x04page\x18\x03 \x01(\v2\x16.tilebox.v1.PaginationB\x05\xaa\x01\x02\b\x01R\x04page\"\x84\x01\n" +
+	"\x15QueryJobTasksResponse\x12/\n" +
+	"\x05tasks\x18\x01 \x03(\v2\x19.workflows.v1.TaskSummaryR\x05tasks\x12:\n" +
+	"\tnext_page\x18\x02 \x01(\v2\x16.tilebox.v1.PaginationB\x05\xaa\x01\x02\b\x01R\bnextPage\"@\n" +
 	"\x0fRetryJobRequest\x12-\n" +
 	"\x06job_id\x18\x01 \x01(\v2\x0e.tilebox.v1.IDB\x06\xbaH\x03\xc8\x01\x01R\x05jobId\"F\n" +
 	"\x10RetryJobResponse\x122\n" +
@@ -2612,12 +2902,13 @@ const file_workflows_v1_job_proto_rawDesc = "" +
 	"\x1cWORKFLOW_DIAGRAM_THEME_LIGHT\x10\x01\x12\x1f\n" +
 	"\x1bWORKFLOW_DIAGRAM_THEME_DARK\x10\x02\x12(\n" +
 	"$WORKFLOW_DIAGRAM_THEME_CONSOLE_LIGHT\x10\x03\x12'\n" +
-	"#WORKFLOW_DIAGRAM_THEME_CONSOLE_DARK\x10\x042\xf8\x06\n" +
+	"#WORKFLOW_DIAGRAM_THEME_CONSOLE_DARK\x10\x042\xd2\a\n" +
 	"\n" +
 	"JobService\x12>\n" +
 	"\tSubmitJob\x12\x1e.workflows.v1.SubmitJobRequest\x1a\x11.workflows.v1.Job\x128\n" +
 	"\x06GetJob\x12\x1b.workflows.v1.GetJobRequest\x1a\x11.workflows.v1.Job\x12U\n" +
-	"\fListJobTasks\x12!.workflows.v1.ListJobTasksRequest\x1a\".workflows.v1.ListJobTasksResponse\x12I\n" +
+	"\fListJobTasks\x12!.workflows.v1.ListJobTasksRequest\x1a\".workflows.v1.ListJobTasksResponse\x12X\n" +
+	"\rQueryJobTasks\x12\".workflows.v1.QueryJobTasksRequest\x1a#.workflows.v1.QueryJobTasksResponse\x12I\n" +
 	"\bRetryJob\x12\x1d.workflows.v1.RetryJobRequest\x1a\x1e.workflows.v1.RetryJobResponse\x12L\n" +
 	"\tCancelJob\x12\x1e.workflows.v1.CancelJobRequest\x1a\x1f.workflows.v1.CancelJobResponse\x12H\n" +
 	"\fVisualizeJob\x12!.workflows.v1.VisualizeJobRequest\x1a\x15.workflows.v1.Diagram\x12L\n" +
@@ -2629,7 +2920,7 @@ const file_workflows_v1_job_proto_rawDesc = "" +
 	"\x10com.workflows.v1B\bJobProtoP\x01Z?github.com/tilebox/tilebox-go/protogen/workflows/v1;workflowsv1\xa2\x02\x03WXX\xaa\x02\fWorkflows.V1\xca\x02\fWorkflows\\V1\xe2\x02\x18Workflows\\V1\\GPBMetadata\xea\x02\rWorkflows::V1\x92\x03\x02\b\x02b\beditionsp\xe8\a"
 
 var file_workflows_v1_job_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_workflows_v1_job_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
+var file_workflows_v1_job_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
 var file_workflows_v1_job_proto_goTypes = []any{
 	(WorkflowDiagramTheme)(0),         // 0: workflows.v1.WorkflowDiagramTheme
 	(*SubmitJobRequest)(nil),          // 1: workflows.v1.SubmitJobRequest
@@ -2639,109 +2930,120 @@ var file_workflows_v1_job_proto_goTypes = []any{
 	(*ListJobTasksRequest)(nil),       // 5: workflows.v1.ListJobTasksRequest
 	(*JobTaskPage)(nil),               // 6: workflows.v1.JobTaskPage
 	(*ListJobTasksResponse)(nil),      // 7: workflows.v1.ListJobTasksResponse
-	(*RetryJobRequest)(nil),           // 8: workflows.v1.RetryJobRequest
-	(*RetryJobResponse)(nil),          // 9: workflows.v1.RetryJobResponse
-	(*CancelJobRequest)(nil),          // 10: workflows.v1.CancelJobRequest
-	(*CancelJobResponse)(nil),         // 11: workflows.v1.CancelJobResponse
-	(*VisualizeJobRequest)(nil),       // 12: workflows.v1.VisualizeJobRequest
-	(*QueryFilters)(nil),              // 13: workflows.v1.QueryFilters
-	(*QueryJobsRequest)(nil),          // 14: workflows.v1.QueryJobsRequest
-	(*QueryJobsResponse)(nil),         // 15: workflows.v1.QueryJobsResponse
-	(*GetJobPrototypeRequest)(nil),    // 16: workflows.v1.GetJobPrototypeRequest
-	(*GetJobPrototypeResponse)(nil),   // 17: workflows.v1.GetJobPrototypeResponse
-	(*CloneJobRequest)(nil),           // 18: workflows.v1.CloneJobRequest
-	(*GetJobStateCountsRequest)(nil),  // 19: workflows.v1.GetJobStateCountsRequest
-	(*GetJobStateCountsResponse)(nil), // 20: workflows.v1.GetJobStateCountsResponse
-	(*JobStateCount)(nil),             // 21: workflows.v1.JobStateCount
-	(*GetTaskQueueStatsRequest)(nil),  // 22: workflows.v1.GetTaskQueueStatsRequest
-	(*GetTaskQueueStatsResponse)(nil), // 23: workflows.v1.GetTaskQueueStatsResponse
-	(*TaskSubmissions)(nil),           // 24: workflows.v1.TaskSubmissions
-	(*v1.ID)(nil),                     // 25: tilebox.v1.ID
-	(*SingleTaskSubmission)(nil),      // 26: workflows.v1.SingleTaskSubmission
-	(TaskState)(0),                    // 27: workflows.v1.TaskState
-	(*timestamppb.Timestamp)(nil),     // 28: google.protobuf.Timestamp
-	(*v1.Pagination)(nil),             // 29: tilebox.v1.Pagination
-	(*RenderOptions)(nil),             // 30: workflows.v1.RenderOptions
-	(*v1.TimeInterval)(nil),           // 31: tilebox.v1.TimeInterval
-	(*v1.IDInterval)(nil),             // 32: tilebox.v1.IDInterval
-	(JobState)(0),                     // 33: workflows.v1.JobState
-	(v1.SortDirection)(0),             // 34: tilebox.v1.SortDirection
-	(*Job)(nil),                       // 35: workflows.v1.Job
-	(*durationpb.Duration)(nil),       // 36: google.protobuf.Duration
-	(*Diagram)(nil),                   // 37: workflows.v1.Diagram
+	(*JobTaskQueryFilters)(nil),       // 8: workflows.v1.JobTaskQueryFilters
+	(*QueryJobTasksRequest)(nil),      // 9: workflows.v1.QueryJobTasksRequest
+	(*QueryJobTasksResponse)(nil),     // 10: workflows.v1.QueryJobTasksResponse
+	(*RetryJobRequest)(nil),           // 11: workflows.v1.RetryJobRequest
+	(*RetryJobResponse)(nil),          // 12: workflows.v1.RetryJobResponse
+	(*CancelJobRequest)(nil),          // 13: workflows.v1.CancelJobRequest
+	(*CancelJobResponse)(nil),         // 14: workflows.v1.CancelJobResponse
+	(*VisualizeJobRequest)(nil),       // 15: workflows.v1.VisualizeJobRequest
+	(*QueryFilters)(nil),              // 16: workflows.v1.QueryFilters
+	(*QueryJobsRequest)(nil),          // 17: workflows.v1.QueryJobsRequest
+	(*QueryJobsResponse)(nil),         // 18: workflows.v1.QueryJobsResponse
+	(*GetJobPrototypeRequest)(nil),    // 19: workflows.v1.GetJobPrototypeRequest
+	(*GetJobPrototypeResponse)(nil),   // 20: workflows.v1.GetJobPrototypeResponse
+	(*CloneJobRequest)(nil),           // 21: workflows.v1.CloneJobRequest
+	(*GetJobStateCountsRequest)(nil),  // 22: workflows.v1.GetJobStateCountsRequest
+	(*GetJobStateCountsResponse)(nil), // 23: workflows.v1.GetJobStateCountsResponse
+	(*JobStateCount)(nil),             // 24: workflows.v1.JobStateCount
+	(*GetTaskQueueStatsRequest)(nil),  // 25: workflows.v1.GetTaskQueueStatsRequest
+	(*GetTaskQueueStatsResponse)(nil), // 26: workflows.v1.GetTaskQueueStatsResponse
+	(*TaskSubmissions)(nil),           // 27: workflows.v1.TaskSubmissions
+	(*v1.ID)(nil),                     // 28: tilebox.v1.ID
+	(*SingleTaskSubmission)(nil),      // 29: workflows.v1.SingleTaskSubmission
+	(TaskState)(0),                    // 30: workflows.v1.TaskState
+	(*timestamppb.Timestamp)(nil),     // 31: google.protobuf.Timestamp
+	(*v1.Pagination)(nil),             // 32: tilebox.v1.Pagination
+	(*RenderOptions)(nil),             // 33: workflows.v1.RenderOptions
+	(*v1.TimeInterval)(nil),           // 34: tilebox.v1.TimeInterval
+	(*v1.IDInterval)(nil),             // 35: tilebox.v1.IDInterval
+	(JobState)(0),                     // 36: workflows.v1.JobState
+	(v1.SortDirection)(0),             // 37: tilebox.v1.SortDirection
+	(*Job)(nil),                       // 38: workflows.v1.Job
+	(*durationpb.Duration)(nil),       // 39: google.protobuf.Duration
+	(*Diagram)(nil),                   // 40: workflows.v1.Diagram
 }
 var file_workflows_v1_job_proto_depIdxs = []int32{
-	24, // 0: workflows.v1.SubmitJobRequest.tasks:type_name -> workflows.v1.TaskSubmissions
-	25, // 1: workflows.v1.SubmitJobRequest.automation_id:type_name -> tilebox.v1.ID
-	26, // 2: workflows.v1.SubmitJobRequest.legacy_tasks:type_name -> workflows.v1.SingleTaskSubmission
-	25, // 3: workflows.v1.GetJobRequest.job_id:type_name -> tilebox.v1.ID
-	25, // 4: workflows.v1.TaskSummary.id:type_name -> tilebox.v1.ID
-	25, // 5: workflows.v1.TaskSummary.parent_id:type_name -> tilebox.v1.ID
-	27, // 6: workflows.v1.TaskSummary.state:type_name -> workflows.v1.TaskState
-	28, // 7: workflows.v1.TaskSummary.submitted_at:type_name -> google.protobuf.Timestamp
-	28, // 8: workflows.v1.TaskSummary.started_at:type_name -> google.protobuf.Timestamp
-	28, // 9: workflows.v1.TaskSummary.stopped_at:type_name -> google.protobuf.Timestamp
-	25, // 10: workflows.v1.ListJobTasksRequest.job_id:type_name -> tilebox.v1.ID
-	25, // 11: workflows.v1.ListJobTasksRequest.parent_task_id:type_name -> tilebox.v1.ID
-	29, // 12: workflows.v1.ListJobTasksRequest.page:type_name -> tilebox.v1.Pagination
+	27, // 0: workflows.v1.SubmitJobRequest.tasks:type_name -> workflows.v1.TaskSubmissions
+	28, // 1: workflows.v1.SubmitJobRequest.automation_id:type_name -> tilebox.v1.ID
+	29, // 2: workflows.v1.SubmitJobRequest.legacy_tasks:type_name -> workflows.v1.SingleTaskSubmission
+	28, // 3: workflows.v1.GetJobRequest.job_id:type_name -> tilebox.v1.ID
+	28, // 4: workflows.v1.TaskSummary.id:type_name -> tilebox.v1.ID
+	28, // 5: workflows.v1.TaskSummary.parent_id:type_name -> tilebox.v1.ID
+	30, // 6: workflows.v1.TaskSummary.state:type_name -> workflows.v1.TaskState
+	31, // 7: workflows.v1.TaskSummary.submitted_at:type_name -> google.protobuf.Timestamp
+	31, // 8: workflows.v1.TaskSummary.started_at:type_name -> google.protobuf.Timestamp
+	31, // 9: workflows.v1.TaskSummary.stopped_at:type_name -> google.protobuf.Timestamp
+	28, // 10: workflows.v1.ListJobTasksRequest.job_id:type_name -> tilebox.v1.ID
+	28, // 11: workflows.v1.ListJobTasksRequest.parent_task_id:type_name -> tilebox.v1.ID
+	32, // 12: workflows.v1.ListJobTasksRequest.page:type_name -> tilebox.v1.Pagination
 	4,  // 13: workflows.v1.ListJobTasksRequest.prefetch_children:type_name -> workflows.v1.JobTaskChildrenPrefetch
-	25, // 14: workflows.v1.JobTaskPage.parent_task_id:type_name -> tilebox.v1.ID
+	28, // 14: workflows.v1.JobTaskPage.parent_task_id:type_name -> tilebox.v1.ID
 	3,  // 15: workflows.v1.JobTaskPage.tasks:type_name -> workflows.v1.TaskSummary
-	29, // 16: workflows.v1.JobTaskPage.next_page:type_name -> tilebox.v1.Pagination
+	32, // 16: workflows.v1.JobTaskPage.next_page:type_name -> tilebox.v1.Pagination
 	6,  // 17: workflows.v1.ListJobTasksResponse.page:type_name -> workflows.v1.JobTaskPage
 	6,  // 18: workflows.v1.ListJobTasksResponse.prefetched_child_pages:type_name -> workflows.v1.JobTaskPage
-	25, // 19: workflows.v1.RetryJobRequest.job_id:type_name -> tilebox.v1.ID
-	25, // 20: workflows.v1.CancelJobRequest.job_id:type_name -> tilebox.v1.ID
-	25, // 21: workflows.v1.VisualizeJobRequest.job_id:type_name -> tilebox.v1.ID
-	30, // 22: workflows.v1.VisualizeJobRequest.render_options:type_name -> workflows.v1.RenderOptions
-	0,  // 23: workflows.v1.VisualizeJobRequest.theme:type_name -> workflows.v1.WorkflowDiagramTheme
-	31, // 24: workflows.v1.QueryFilters.time_interval:type_name -> tilebox.v1.TimeInterval
-	32, // 25: workflows.v1.QueryFilters.id_interval:type_name -> tilebox.v1.IDInterval
-	25, // 26: workflows.v1.QueryFilters.automation_ids:type_name -> tilebox.v1.ID
-	33, // 27: workflows.v1.QueryFilters.states:type_name -> workflows.v1.JobState
-	27, // 28: workflows.v1.QueryFilters.task_states:type_name -> workflows.v1.TaskState
-	13, // 29: workflows.v1.QueryJobsRequest.filters:type_name -> workflows.v1.QueryFilters
-	29, // 30: workflows.v1.QueryJobsRequest.page:type_name -> tilebox.v1.Pagination
-	34, // 31: workflows.v1.QueryJobsRequest.sort_direction:type_name -> tilebox.v1.SortDirection
-	35, // 32: workflows.v1.QueryJobsResponse.jobs:type_name -> workflows.v1.Job
-	29, // 33: workflows.v1.QueryJobsResponse.next_page:type_name -> tilebox.v1.Pagination
-	25, // 34: workflows.v1.GetJobPrototypeRequest.job_id:type_name -> tilebox.v1.ID
-	26, // 35: workflows.v1.GetJobPrototypeResponse.root_tasks:type_name -> workflows.v1.SingleTaskSubmission
-	25, // 36: workflows.v1.CloneJobRequest.job_id:type_name -> tilebox.v1.ID
-	26, // 37: workflows.v1.CloneJobRequest.root_tasks_overrides:type_name -> workflows.v1.SingleTaskSubmission
-	31, // 38: workflows.v1.GetJobStateCountsRequest.time_interval:type_name -> tilebox.v1.TimeInterval
-	21, // 39: workflows.v1.GetJobStateCountsResponse.state_counts:type_name -> workflows.v1.JobStateCount
-	33, // 40: workflows.v1.JobStateCount.state:type_name -> workflows.v1.JobState
-	31, // 41: workflows.v1.GetTaskQueueStatsRequest.job_time_interval:type_name -> tilebox.v1.TimeInterval
-	36, // 42: workflows.v1.GetTaskQueueStatsRequest.job_max_age:type_name -> google.protobuf.Duration
-	35, // 43: workflows.v1.GetTaskQueueStatsResponse.oldest_waiting_job:type_name -> workflows.v1.Job
-	1,  // 44: workflows.v1.JobService.SubmitJob:input_type -> workflows.v1.SubmitJobRequest
-	2,  // 45: workflows.v1.JobService.GetJob:input_type -> workflows.v1.GetJobRequest
-	5,  // 46: workflows.v1.JobService.ListJobTasks:input_type -> workflows.v1.ListJobTasksRequest
-	8,  // 47: workflows.v1.JobService.RetryJob:input_type -> workflows.v1.RetryJobRequest
-	10, // 48: workflows.v1.JobService.CancelJob:input_type -> workflows.v1.CancelJobRequest
-	12, // 49: workflows.v1.JobService.VisualizeJob:input_type -> workflows.v1.VisualizeJobRequest
-	14, // 50: workflows.v1.JobService.QueryJobs:input_type -> workflows.v1.QueryJobsRequest
-	16, // 51: workflows.v1.JobService.GetJobPrototype:input_type -> workflows.v1.GetJobPrototypeRequest
-	18, // 52: workflows.v1.JobService.CloneJob:input_type -> workflows.v1.CloneJobRequest
-	19, // 53: workflows.v1.JobService.GetJobStateCounts:input_type -> workflows.v1.GetJobStateCountsRequest
-	22, // 54: workflows.v1.JobService.GetTaskQueueStats:input_type -> workflows.v1.GetTaskQueueStatsRequest
-	35, // 55: workflows.v1.JobService.SubmitJob:output_type -> workflows.v1.Job
-	35, // 56: workflows.v1.JobService.GetJob:output_type -> workflows.v1.Job
-	7,  // 57: workflows.v1.JobService.ListJobTasks:output_type -> workflows.v1.ListJobTasksResponse
-	9,  // 58: workflows.v1.JobService.RetryJob:output_type -> workflows.v1.RetryJobResponse
-	11, // 59: workflows.v1.JobService.CancelJob:output_type -> workflows.v1.CancelJobResponse
-	37, // 60: workflows.v1.JobService.VisualizeJob:output_type -> workflows.v1.Diagram
-	15, // 61: workflows.v1.JobService.QueryJobs:output_type -> workflows.v1.QueryJobsResponse
-	17, // 62: workflows.v1.JobService.GetJobPrototype:output_type -> workflows.v1.GetJobPrototypeResponse
-	35, // 63: workflows.v1.JobService.CloneJob:output_type -> workflows.v1.Job
-	20, // 64: workflows.v1.JobService.GetJobStateCounts:output_type -> workflows.v1.GetJobStateCountsResponse
-	23, // 65: workflows.v1.JobService.GetTaskQueueStats:output_type -> workflows.v1.GetTaskQueueStatsResponse
-	55, // [55:66] is the sub-list for method output_type
-	44, // [44:55] is the sub-list for method input_type
-	44, // [44:44] is the sub-list for extension type_name
-	44, // [44:44] is the sub-list for extension extendee
-	0,  // [0:44] is the sub-list for field type_name
+	30, // 19: workflows.v1.JobTaskQueryFilters.states:type_name -> workflows.v1.TaskState
+	28, // 20: workflows.v1.QueryJobTasksRequest.job_id:type_name -> tilebox.v1.ID
+	8,  // 21: workflows.v1.QueryJobTasksRequest.filters:type_name -> workflows.v1.JobTaskQueryFilters
+	32, // 22: workflows.v1.QueryJobTasksRequest.page:type_name -> tilebox.v1.Pagination
+	3,  // 23: workflows.v1.QueryJobTasksResponse.tasks:type_name -> workflows.v1.TaskSummary
+	32, // 24: workflows.v1.QueryJobTasksResponse.next_page:type_name -> tilebox.v1.Pagination
+	28, // 25: workflows.v1.RetryJobRequest.job_id:type_name -> tilebox.v1.ID
+	28, // 26: workflows.v1.CancelJobRequest.job_id:type_name -> tilebox.v1.ID
+	28, // 27: workflows.v1.VisualizeJobRequest.job_id:type_name -> tilebox.v1.ID
+	33, // 28: workflows.v1.VisualizeJobRequest.render_options:type_name -> workflows.v1.RenderOptions
+	0,  // 29: workflows.v1.VisualizeJobRequest.theme:type_name -> workflows.v1.WorkflowDiagramTheme
+	34, // 30: workflows.v1.QueryFilters.time_interval:type_name -> tilebox.v1.TimeInterval
+	35, // 31: workflows.v1.QueryFilters.id_interval:type_name -> tilebox.v1.IDInterval
+	28, // 32: workflows.v1.QueryFilters.automation_ids:type_name -> tilebox.v1.ID
+	36, // 33: workflows.v1.QueryFilters.states:type_name -> workflows.v1.JobState
+	30, // 34: workflows.v1.QueryFilters.task_states:type_name -> workflows.v1.TaskState
+	16, // 35: workflows.v1.QueryJobsRequest.filters:type_name -> workflows.v1.QueryFilters
+	32, // 36: workflows.v1.QueryJobsRequest.page:type_name -> tilebox.v1.Pagination
+	37, // 37: workflows.v1.QueryJobsRequest.sort_direction:type_name -> tilebox.v1.SortDirection
+	38, // 38: workflows.v1.QueryJobsResponse.jobs:type_name -> workflows.v1.Job
+	32, // 39: workflows.v1.QueryJobsResponse.next_page:type_name -> tilebox.v1.Pagination
+	28, // 40: workflows.v1.GetJobPrototypeRequest.job_id:type_name -> tilebox.v1.ID
+	29, // 41: workflows.v1.GetJobPrototypeResponse.root_tasks:type_name -> workflows.v1.SingleTaskSubmission
+	28, // 42: workflows.v1.CloneJobRequest.job_id:type_name -> tilebox.v1.ID
+	29, // 43: workflows.v1.CloneJobRequest.root_tasks_overrides:type_name -> workflows.v1.SingleTaskSubmission
+	34, // 44: workflows.v1.GetJobStateCountsRequest.time_interval:type_name -> tilebox.v1.TimeInterval
+	24, // 45: workflows.v1.GetJobStateCountsResponse.state_counts:type_name -> workflows.v1.JobStateCount
+	36, // 46: workflows.v1.JobStateCount.state:type_name -> workflows.v1.JobState
+	34, // 47: workflows.v1.GetTaskQueueStatsRequest.job_time_interval:type_name -> tilebox.v1.TimeInterval
+	39, // 48: workflows.v1.GetTaskQueueStatsRequest.job_max_age:type_name -> google.protobuf.Duration
+	38, // 49: workflows.v1.GetTaskQueueStatsResponse.oldest_waiting_job:type_name -> workflows.v1.Job
+	1,  // 50: workflows.v1.JobService.SubmitJob:input_type -> workflows.v1.SubmitJobRequest
+	2,  // 51: workflows.v1.JobService.GetJob:input_type -> workflows.v1.GetJobRequest
+	5,  // 52: workflows.v1.JobService.ListJobTasks:input_type -> workflows.v1.ListJobTasksRequest
+	9,  // 53: workflows.v1.JobService.QueryJobTasks:input_type -> workflows.v1.QueryJobTasksRequest
+	11, // 54: workflows.v1.JobService.RetryJob:input_type -> workflows.v1.RetryJobRequest
+	13, // 55: workflows.v1.JobService.CancelJob:input_type -> workflows.v1.CancelJobRequest
+	15, // 56: workflows.v1.JobService.VisualizeJob:input_type -> workflows.v1.VisualizeJobRequest
+	17, // 57: workflows.v1.JobService.QueryJobs:input_type -> workflows.v1.QueryJobsRequest
+	19, // 58: workflows.v1.JobService.GetJobPrototype:input_type -> workflows.v1.GetJobPrototypeRequest
+	21, // 59: workflows.v1.JobService.CloneJob:input_type -> workflows.v1.CloneJobRequest
+	22, // 60: workflows.v1.JobService.GetJobStateCounts:input_type -> workflows.v1.GetJobStateCountsRequest
+	25, // 61: workflows.v1.JobService.GetTaskQueueStats:input_type -> workflows.v1.GetTaskQueueStatsRequest
+	38, // 62: workflows.v1.JobService.SubmitJob:output_type -> workflows.v1.Job
+	38, // 63: workflows.v1.JobService.GetJob:output_type -> workflows.v1.Job
+	7,  // 64: workflows.v1.JobService.ListJobTasks:output_type -> workflows.v1.ListJobTasksResponse
+	10, // 65: workflows.v1.JobService.QueryJobTasks:output_type -> workflows.v1.QueryJobTasksResponse
+	12, // 66: workflows.v1.JobService.RetryJob:output_type -> workflows.v1.RetryJobResponse
+	14, // 67: workflows.v1.JobService.CancelJob:output_type -> workflows.v1.CancelJobResponse
+	40, // 68: workflows.v1.JobService.VisualizeJob:output_type -> workflows.v1.Diagram
+	18, // 69: workflows.v1.JobService.QueryJobs:output_type -> workflows.v1.QueryJobsResponse
+	20, // 70: workflows.v1.JobService.GetJobPrototype:output_type -> workflows.v1.GetJobPrototypeResponse
+	38, // 71: workflows.v1.JobService.CloneJob:output_type -> workflows.v1.Job
+	23, // 72: workflows.v1.JobService.GetJobStateCounts:output_type -> workflows.v1.GetJobStateCountsResponse
+	26, // 73: workflows.v1.JobService.GetTaskQueueStats:output_type -> workflows.v1.GetTaskQueueStatsResponse
+	62, // [62:74] is the sub-list for method output_type
+	50, // [50:62] is the sub-list for method input_type
+	50, // [50:50] is the sub-list for extension type_name
+	50, // [50:50] is the sub-list for extension extendee
+	0,  // [0:50] is the sub-list for field type_name
 }
 
 func init() { file_workflows_v1_job_proto_init() }
@@ -2757,7 +3059,7 @@ func file_workflows_v1_job_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_workflows_v1_job_proto_rawDesc), len(file_workflows_v1_job_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   23,
+			NumMessages:   26,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

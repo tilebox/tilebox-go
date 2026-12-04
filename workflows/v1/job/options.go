@@ -193,6 +193,18 @@ type TaskPageOption interface {
 	ApplyTaskPageOption(*TaskPageOptions)
 }
 
+// TaskQueryOptions filters a flat query across all user-visible tasks in one job.
+type TaskQueryOptions struct {
+	States  []TaskState
+	Display string
+	Cursor  *Cursor
+	Limit   int64
+}
+
+type TaskQueryOption interface {
+	ApplyTaskQueryOption(*TaskQueryOptions)
+}
+
 // TelemetryQueryOptions contains options for querying job observability.
 type TelemetryQueryOptions struct {
 	// TaskID filters observability records by task. Leave unset to return records for all tasks in the job.
@@ -245,6 +257,7 @@ type paginationOption interface {
 	sharedQueryOption
 	TaskListOption
 	TaskPageOption
+	TaskQueryOption
 }
 
 type LimitOption = paginationOption
@@ -306,6 +319,10 @@ func (o cursorOption) ApplyTaskPageOption(cfg *TaskPageOptions) {
 	cfg.Cursor = o.cursor
 }
 
+func (o cursorOption) ApplyTaskQueryOption(cfg *TaskQueryOptions) {
+	cfg.Cursor = o.cursor
+}
+
 type limitOption struct {
 	limit int64
 }
@@ -335,6 +352,12 @@ func (o limitOption) ApplyTaskListOption(cfg *TaskListOptions) {
 }
 
 func (o limitOption) ApplyTaskPageOption(cfg *TaskPageOptions) {
+	if o.limit > 0 {
+		cfg.Limit = o.limit
+	}
+}
+
+func (o limitOption) ApplyTaskQueryOption(cfg *TaskQueryOptions) {
 	if o.limit > 0 {
 		cfg.Limit = o.limit
 	}
@@ -477,12 +500,36 @@ func WithJobStates(states ...State) QueryOption {
 	})
 }
 
-// WithTaskStates filters jobs by task state.
-// Only jobs with at least one task in any of the specified states will be returned.
-func WithTaskStates(states ...TaskState) QueryOption {
-	return queryOptionFunc(func(cfg *QueryOptions) {
-		cfg.TaskStates = append(cfg.TaskStates, states...)
-	})
+type TaskStatesOption interface {
+	QueryOption
+	TaskQueryOption
+}
+
+type taskStatesOption []TaskState
+
+func (states taskStatesOption) ApplyQueryOption(cfg *QueryOptions) {
+	cfg.TaskStates = append(cfg.TaskStates, states...)
+}
+
+func (states taskStatesOption) ApplyTaskQueryOption(cfg *TaskQueryOptions) {
+	cfg.States = append(cfg.States, states...)
+}
+
+// WithTaskStates matches tasks in any supplied state, or jobs containing at least one such task.
+// TaskFailed and TaskFailedOptional are distinct states.
+func WithTaskStates(states ...TaskState) TaskStatesOption {
+	return taskStatesOption(states)
+}
+
+type taskDisplayOption string
+
+func (display taskDisplayOption) ApplyTaskQueryOption(cfg *TaskQueryOptions) {
+	cfg.Display = string(display)
+}
+
+// WithTaskDisplay filters tasks by display text. Empty text disables this filter.
+func WithTaskDisplay(display string) TaskQueryOption {
+	return taskDisplayOption(display)
 }
 
 // WithJobName filters jobs by name.

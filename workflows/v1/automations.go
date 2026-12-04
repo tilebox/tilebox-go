@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 	tileboxv1 "github.com/tilebox/tilebox-go/protogen/tilebox/v1"
 	workflowsv1 "github.com/tilebox/tilebox-go/protogen/workflows/v1"
+	"github.com/tilebox/tilebox-go/storage/v1"
 )
 
 // Automation represents an automation prototype that can submit tasks from storage or cron triggers.
@@ -49,7 +50,7 @@ type StorageEventTrigger struct {
 	// ID is the unique identifier of the trigger.
 	ID uuid.UUID
 	// StorageLocation is the storage location watched by this trigger.
-	StorageLocation *StorageLocation
+	StorageLocation *storage.Location
 	// GlobPattern matches objects/files in the storage location.
 	GlobPattern string
 }
@@ -65,7 +66,7 @@ type CronTrigger struct {
 type AutomationClient interface {
 	// Create creates an automation with one or more triggers of exactly one type: storage or cron.
 	// Leave the automation and trigger IDs zero; the server generates them.
-	// Storage locations must already exist; only their IDs are used.
+	// Storage locations must already exist; only their slugs are used.
 	Create(ctx context.Context, automation *Automation) (*Automation, error)
 
 	// Update replaces the complete automation identified by automation.ID, including all triggers.
@@ -143,7 +144,7 @@ func (a *Automation) toProto() *workflowsv1.AutomationPrototype {
 		}
 		var location *workflowsv1.StorageLocation
 		if trigger.StorageLocation != nil {
-			location = workflowsv1.StorageLocation_builder{Id: tileboxv1.NewUUID(trigger.StorageLocation.ID)}.Build()
+			location = workflowsv1.StorageLocation_builder{Slug: trigger.StorageLocation.Slug}.Build()
 		}
 		storageTriggers[i] = workflowsv1.StorageEventTrigger_builder{
 			Id: tileboxv1.NewUUID(trigger.ID), StorageLocation: location, GlobPattern: trigger.GlobPattern,
@@ -234,7 +235,7 @@ func protoToStorageEventTrigger(trigger *workflowsv1.StorageEventTrigger) *Stora
 	}
 	return &StorageEventTrigger{
 		ID:              protoIDToUUID(trigger.GetId()),
-		StorageLocation: protoToStorageLocation(trigger.GetStorageLocation()),
+		StorageLocation: storage.LocationFromProto(trigger.GetStorageLocation()),
 		GlobPattern:     trigger.GetGlobPattern(),
 	}
 }

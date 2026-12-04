@@ -346,9 +346,9 @@ type StorageEventTrigger_builder struct {
 
 	// Unique identifier for the trigger
 	Id *v1.ID
-	// The storage location to watch for events
+	// On create or update, set storage_location.slug. Responses include the resolved location.
 	StorageLocation *StorageLocation
-	// A glob pattern to match objects/files in the storage location
+	// Glob pattern matched against object keys within the bucket or container, or paths relative to the local directory root.
 	GlobPattern string
 }
 
@@ -540,7 +540,7 @@ type Automation_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	// Details of the event that triggered the task. This is a serialized protobuf message. The type of the message
-	// depends on the type of the trigger, either StorageEventTriggerEvent or CronTriggerEvent.
+	// depends on the type of the trigger, either TriggeredStorageEvent or TriggeredCronEvent.
 	TriggerEvent []byte
 	// Additional, user-defined arguments for the task, to be deserialized by the task itself
 	Args []byte
@@ -726,10 +726,10 @@ const file_workflows_v1_automation_proto_rawDesc = "" +
 	"\x16storage_event_triggers\n" +
 	"\rcron_triggers\x10\x01\"R\n" +
 	"\vAutomations\x12C\n" +
-	"\vautomations\x18\x01 \x03(\v2!.workflows.v1.AutomationPrototypeR\vautomations\"\xab\x01\n" +
+	"\vautomations\x18\x01 \x03(\v2!.workflows.v1.AutomationPrototypeR\vautomations\"\xb3\x01\n" +
 	"\x13StorageEventTrigger\x12\x1e\n" +
-	"\x02id\x18\x01 \x01(\v2\x0e.tilebox.v1.IDR\x02id\x12H\n" +
-	"\x10storage_location\x18\x02 \x01(\v2\x1d.workflows.v1.StorageLocationR\x0fstorageLocation\x12*\n" +
+	"\x02id\x18\x01 \x01(\v2\x0e.tilebox.v1.IDR\x02id\x12P\n" +
+	"\x10storage_location\x18\x02 \x01(\v2\x1d.workflows.v1.StorageLocationB\x06\xbaH\x03\xc8\x01\x01R\x0fstorageLocation\x12*\n" +
 	"\fglob_pattern\x18\x03 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\vglobPattern\"\x9f\x01\n" +
 	"\vCronTrigger\x12\x1e\n" +
 	"\x02id\x18\x01 \x01(\v2\x0e.tilebox.v1.IDR\x02id\x12#\n" +
