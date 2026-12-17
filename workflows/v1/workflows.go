@@ -171,7 +171,10 @@ func applyWorkflowOptions(options ...WorkflowOption) workflowOptions {
 }
 
 type WorkflowClient interface {
-	// Create creates a new workflow with the given name.
+	// Create registers a new workflow in the authenticated organization.
+	//
+	// Parameters:
+	//   - name: Human-readable display name; also used to derive the default project slug unless WithProjectSlug is set.
 	Create(ctx context.Context, name string, options ...WorkflowOption) (*Workflow, error)
 
 	// List lazily iterates over workflows owned by the authenticated organization, fetching pages as needed.
@@ -190,25 +193,42 @@ type WorkflowClient interface {
 	// Get returns a workflow by its local or namespace-qualified reference.
 	Get(ctx context.Context, reference string) (*Workflow, error)
 
-	// Update updates an owned workflow by its reference. Sharing does not grant mutation permission.
+	// Update modifies an owned workflow's name, summary, or description; omitted options remain unchanged.
+	// Sharing does not grant mutation permission.
 	Update(ctx context.Context, reference string, options ...workflowoptions.UpdateOption) (*Workflow, error)
 
 	// Delete deletes an owned workflow by its reference. Sharing does not grant mutation permission.
 	Delete(ctx context.Context, reference string) error
 
-	// PublishRelease publishes a new immutable release for an owned workflow.
+	// PublishRelease publishes an immutable release for an owned workflow from an uploaded artifact.
+	//
+	// Parameters:
+	//   - workflowReference: Local reference of the owned workflow.
+	//   - artifactID: UUID of the uploaded release artifact.
+	//   - content: Non-nil release metadata describing tasks, files, and runtime configuration.
 	PublishRelease(ctx context.Context, workflowReference string, artifactID uuid.UUID, content *ReleaseContent) (*WorkflowRelease, error)
 
-	// UnpublishRelease unpublishes a release from an owned workflow.
+	// UnpublishRelease removes a published release from an owned workflow.
+	//
+	// Parameters:
+	//   - workflowReference: Local reference of the owned workflow.
+	//   - releaseID: UUID of the release to unpublish.
 	UnpublishRelease(ctx context.Context, workflowReference string, releaseID uuid.UUID) error
 
 	// DeployRelease deploys an owned or shared workflow release to owned clusters.
-	// Shared workflows use namespace-qualified references; uuid.Nil selects the latest release.
+	//
+	// Parameters:
+	//   - workflowReference: Local reference for an owned workflow, or namespace-qualified reference for a shared workflow.
+	//   - releaseID: UUID of the release to deploy, or uuid.Nil to deploy the latest release.
+	//   - clusterSlugs: Target owned cluster slugs.
 	DeployRelease(ctx context.Context, workflowReference string, releaseID uuid.UUID, clusterSlugs []string) (*WorkflowReleaseDeployment, error)
 
-	// UndeployRelease removes deployments from owned clusters.
-	// Shared workflows use namespace-qualified references. By default, all releases on the selected clusters are removed;
-	// workflow.WithReleaseID restricts removal to just one release.
+	// UndeployRelease removes workflow release deployments from owned clusters.
+	// By default, all releases on the selected clusters are removed; pass workflow.WithReleaseID to remove only one release.
+	//
+	// Parameters:
+	//   - workflowReference: Local reference for an owned workflow, or namespace-qualified reference for a shared workflow.
+	//   - clusterSlugs: Owned cluster slugs from which to remove deployments.
 	UndeployRelease(ctx context.Context, workflowReference string, clusterSlugs []string, options ...workflowoptions.UndeployOption) (*WorkflowReleaseDeployment, error)
 }
 

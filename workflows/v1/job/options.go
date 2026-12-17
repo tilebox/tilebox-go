@@ -26,18 +26,14 @@ func WithWorkflowID(workflowID uuid.UUID) SubmitOption {
 	}
 }
 
-// WithMaxRetries sets the maximum number of times a job can be automatically retried.
-//
-// Defaults to 0.
+// WithMaxRetries sets the maximum number of automatic retries for root tasks in the job. Defaults to 0.
 func WithMaxRetries(maxRetries int64) SubmitOption {
 	return func(cfg *SubmitOptions) {
 		cfg.MaxRetries = maxRetries
 	}
 }
 
-// WithClusterSlug sets the cluster slug of the cluster where the job will be executed.
-//
-// Defaults to the default cluster.
+// WithClusterSlug selects the cluster where the job's root tasks will run. Defaults to the default cluster.
 func WithClusterSlug(clusterSlug string) SubmitOption {
 	return func(cfg *SubmitOptions) {
 		cfg.ClusterSlug = clusterSlug
@@ -461,23 +457,21 @@ const (
 	Descending
 )
 
-// WithTemporalExtent specifies the time or ID interval for which jobs should be queried.
+// WithTemporalExtent filters jobs by submission time or job ID interval.
 func WithTemporalExtent(temporalExtent query.TemporalExtent) QueryOption {
 	return queryOptionFunc(func(cfg *QueryOptions) {
 		cfg.TemporalExtent = temporalExtent
 	})
 }
 
-// WithAutomationIDs specifies multiple automation IDs to filter jobs by.
-// Only jobs submitted by any of the specified automations will be returned.
+// WithAutomationIDs matches jobs submitted by any of the given automations. Multiple calls append.
 func WithAutomationIDs(automationIDs ...uuid.UUID) QueryOption {
 	return queryOptionFunc(func(cfg *QueryOptions) {
 		cfg.AutomationIDs = append(cfg.AutomationIDs, automationIDs...)
 	})
 }
 
-// WithClusterSlugs specifies multiple cluster slugs to filter jobs by.
-// Only jobs that have tasks on any of the specified clusters will be returned.
+// WithClusterSlugs matches jobs that have tasks on any of the given clusters. Multiple calls append.
 func WithClusterSlugs(clusterSlugs ...string) QueryOption {
 	return queryOptionFunc(func(cfg *QueryOptions) {
 		cfg.ClusterSlugs = append(cfg.ClusterSlugs, clusterSlugs...)
@@ -492,8 +486,7 @@ func WithWorkflowReferences(references ...string) QueryOption {
 	})
 }
 
-// WithJobStates filters jobs by their state.
-// Only jobs in any of the specified states will be returned.
+// WithJobStates matches jobs in any of the given states. Multiple calls append.
 func WithJobStates(states ...State) QueryOption {
 	return queryOptionFunc(func(cfg *QueryOptions) {
 		cfg.States = append(cfg.States, states...)
@@ -544,19 +537,14 @@ func WithCursor(cursor *Cursor) CursorOption {
 	return cursorOption{cursor: cursor}
 }
 
-// WithLimit limits the number of query results returned.
-//
-// For auto-paginated query methods, the limit applies to the total number of results yielded. For page query methods,
-// the limit applies to the single page returned.
-//
-// Defaults to unlimited.
+// WithLimit caps the number of results returned.
+// For auto-paginated queries, the limit applies to the total yielded results; for page queries, it caps the single page.
+// Non-positive values are ignored.
 func WithLimit(limit int64) LimitOption {
 	return limitOption{limit: limit}
 }
 
-// WithSortDirection sets the sort direction for job and observability query results.
-//
-// Defaults to the server default.
+// WithSortDirection sets the sort order for job and observability query results. Defaults to the server default.
 func WithSortDirection(direction SortDirection) SortDirectionOption {
 	return sortDirectionOption{direction: direction}
 }
@@ -571,14 +559,14 @@ func WithParentTaskID(parentTaskID uuid.UUID) ParentTaskIDOption {
 	return parentTaskIDOption{parentTaskID: parentTaskID}
 }
 
-// WithPrefetchChildren includes the first page of children for each task in a manually requested task page.
-// The limit is applied separately to each child page.
+// WithPrefetchChildren includes up to limit direct children for each task in a page returned by ListTasksPage.
+// Non-positive values are ignored.
 func WithPrefetchChildren(limit int64) TaskPageOption {
 	return prefetchChildrenOption{limit: limit}
 }
 
-// WithLogSeverityGroups filters logs by severity group. Logs matching any of the specified groups are returned.
-// If no groups are specified, logs of all severities are returned.
+// WithLogSeverityGroups matches logs in any of the given severity groups.
+// Multiple calls append; omitting this option returns all severities.
 func WithLogSeverityGroups(groups ...LogSeverityGroup) LogQueryOption {
 	return logSeverityGroupsOption{groups: groups}
 }

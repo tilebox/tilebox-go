@@ -24,6 +24,11 @@ type taskIdentifier struct {
 
 var _ TaskIdentifier = &taskIdentifier{}
 
+// NewTaskIdentifier creates a TaskIdentifier with the given name and version.
+//
+// Parameters:
+//   - name: Non-empty task name (at most 256 bytes).
+//   - version: Semantic version string in "v<major>.<minor>" format (such as "v1.0").
 func NewTaskIdentifier(name, version string) TaskIdentifier {
 	return taskIdentifier{
 		name:    name,
@@ -51,19 +56,20 @@ func (t taskIdentifier) String() string {
 	return fmt.Sprintf("%s@%s", t.name, t.version)
 }
 
-// Task is the interface for a task that can be submitted to the workflow service.
-// It doesn't need to be identifiable or executable, but it can be both.
+// Task represents a submittable task payload: any JSON-serializable struct or proto.Message.
+// It may optionally implement ExplicitlyIdentifiableTask and ExecutableTask.
 type Task any
 
-// ExplicitlyIdentifiableTask is the interface for a task that provides a user-defined task identifier.
-// The identifier is used to uniquely identify the task and specify its version. If a task is not an
-// ExplicitlyIdentifiableTask, the task runner will generate an identifier for it using reflection.
+// ExplicitlyIdentifiableTask provides an explicit name and version for a task instead of deriving them from its Go struct name and version "v0.0".
 type ExplicitlyIdentifiableTask interface {
+	// Identifier returns the task's name, version, and default display label.
 	Identifier() TaskIdentifier
 }
 
-// ExecutableTask is the interface for a task that can be executed, and therefore be registered with a task runner.
+// ExecutableTask is implemented by tasks that can be registered with and executed by a TaskRunner.
 type ExecutableTask interface {
+	// Execute runs the task with a task execution context supporting SubmitSubtask, Progress, SetTaskDisplay, and GetCurrentCluster.
+	// Returning a non-nil error marks the task as failed and consumes a retry unless it wraps ErrTaskInterrupted.
 	Execute(ctx context.Context) error
 }
 

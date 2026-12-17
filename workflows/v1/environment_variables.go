@@ -76,12 +76,32 @@ type EnvironmentVariablePage struct {
 
 // EnvironmentVariableClient manages variables in the authenticated namespace.
 type EnvironmentVariableClient interface {
-	// Create and Update return metadata only, without values or previews.
+	// Create stores a new environment variable without replacing existing entries.
+	//
+	// Returns: Variable metadata only, without Value or SecretPreview.
 	Create(context.Context, CreateEnvironmentVariableParams) (*EnvironmentVariable, error)
+
+	// Get returns an environment variable by ID.
+	//
+	// Parameters:
+	//   - id: UUID of the environment variable.
+	//   - includeSecret: When true, populates Value for secrets instead of returning only SecretPreview.
 	Get(ctx context.Context, id uuid.UUID, includeSecret bool) (*EnvironmentVariable, error)
+
+	// List lazily iterates over environment variables, newest first, fetching pages of up to 100 items as needed.
+	// Set ClusterSlug to nil for namespace inventory, or a pointer to a cluster slug ("" for the default cluster) for effective variables on that cluster.
 	List(context.Context, ListEnvironmentVariablesParams) iter.Seq2[*EnvironmentVariable, error]
+
+	// ListPage returns one page of environment variables, newest first.
+	// Set ClusterSlug to nil for namespace inventory, or a pointer to a cluster slug ("" for the default cluster) for effective variables on that cluster.
 	ListPage(context.Context, ListEnvironmentVariablesParams) (*EnvironmentVariablePage, error)
+
+	// Update modifies only the non-nil fields in UpdateEnvironmentVariableParams for the specified variable ID.
+	//
+	// Returns: Updated variable metadata only, without Value or SecretPreview.
 	Update(context.Context, uuid.UUID, UpdateEnvironmentVariableParams) (*EnvironmentVariable, error)
+
+	// Delete removes the environment variable with the specified ID.
 	Delete(context.Context, uuid.UUID) error
 }
 

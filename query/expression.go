@@ -82,7 +82,7 @@ func (f Field) ContainsAny(values ...string) Expression {
 	return arrayExpression{fieldName: string(f), operator: datasetsv1.FieldArrayOperator_FIELD_ARRAY_OPERATOR_OVERLAPS, values: slices.Clone(values)}
 }
 
-// And combines two or more expressions using logical AND.
+// And matches datapoints for which every operand expression evaluates to true.
 func And(first, second Expression, rest ...Expression) Expression {
 	operands := make([]Expression, 0, 2+len(rest))
 	operands = append(operands, first, second)
@@ -90,7 +90,7 @@ func And(first, second Expression, rest ...Expression) Expression {
 	return logicalExpression{operator: datasetsv1.LogicalOperator_LOGICAL_OPERATOR_AND, operands: operands}
 }
 
-// Or combines two or more expressions using logical OR.
+// Or matches datapoints for which at least one operand expression evaluates to true.
 func Or(first, second Expression, rest ...Expression) Expression {
 	operands := make([]Expression, 0, 2+len(rest))
 	operands = append(operands, first, second)

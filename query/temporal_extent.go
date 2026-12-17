@@ -37,10 +37,8 @@ type TimeInterval struct {
 	EndInclusive   bool
 }
 
-// NewTimeInterval creates a new half-open TimeInterval which includes the start time but excludes the end time.
-// A zero start or end leaves that bound unspecified.
-// In case you want to control the inclusivity of the start and end time, consider instantiating a TimeInterval struct
-// directly.
+// NewTimeInterval creates a half-open TimeInterval [start, end) that includes start and excludes end.
+// A zero start or end leaves that bound unspecified. Construct TimeInterval directly to customize bound inclusivity.
 func NewTimeInterval(start, end time.Time) *TimeInterval {
 	return &TimeInterval{
 		Start:          start,
@@ -50,7 +48,7 @@ func NewTimeInterval(start, end time.Time) *TimeInterval {
 	}
 }
 
-// NewPointInTime creates a new TimeInterval that represents a single point in time.
+// NewPointInTime creates a closed TimeInterval [t, t] matching only the instant t.
 func NewPointInTime(t time.Time) *TimeInterval {
 	return &TimeInterval{
 		Start:          t,

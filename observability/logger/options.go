@@ -15,33 +15,29 @@ type Options struct {
 
 type Option func(*Options)
 
-// WithLevel sets the log level.
-//
-// Defaults to slog.LevelInfo.
+// WithLevel sets the minimum log level handled by the logger. Defaults to slog.LevelInfo.
 func WithLevel(level slog.Level) Option {
 	return func(cfg *Options) {
 		cfg.Level = level
 	}
 }
 
-// WithEndpointURL sets the target endpoint URL (scheme, host, port, path) the Exporter will connect to.
+// WithEndpointURL sets the full OTLP/HTTP endpoint URL (scheme, host, port, and path) for log export.
 func WithEndpointURL(endpoint string) Option {
 	return func(cfg *Options) {
 		cfg.Endpoint = endpoint
 	}
 }
 
-// WithHeaders sets headers to send on each HTTP request.
+// WithHeaders sets HTTP headers sent with each OTLP export request, replacing any earlier headers.
 func WithHeaders(headers map[string]string) Option {
 	return func(cfg *Options) {
 		cfg.Headers = headers
 	}
 }
 
-// WithExportInterval sets the maximum duration between batched exports.
-// If set to 0, logs will not be batched.
-//
-// Defaults to 1s.
+// WithExportInterval sets the maximum delay between batched log exports.
+// Defaults to 1s; zero or negative disables batching and exports synchronously.
 func WithExportInterval(exportInterval time.Duration) Option {
 	return func(cfg *Options) {
 		cfg.ExportInterval = exportInterval

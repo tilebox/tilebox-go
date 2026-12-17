@@ -159,13 +159,16 @@ func newTaskRunner(ctx context.Context, service TaskService, clusterClient Clust
 	return taskRunner, nil
 }
 
-// GetRegisteredTask returns the task with the given identifier.
+// GetRegisteredTask looks up the registered ExecutableTask matching identifier's name and version.
+//
+// Returns: The registered task and true if found, or nil and false otherwise.
 func (t *TaskRunner) GetRegisteredTask(identifier TaskIdentifier) (ExecutableTask, bool) {
 	registeredTask, found := t.taskDefinitions[taskIdentifier{name: identifier.Name(), version: identifier.Version()}]
 	return registeredTask, found
 }
 
-// RegisterTasks makes the task runner aware of multiple tasks.
+// RegisterTasks registers one or more ExecutableTask prototypes with the runner.
+// Each task's identifier is validated; registering a duplicate name and version returns an error.
 func (t *TaskRunner) RegisterTasks(tasks ...ExecutableTask) error {
 	for _, task := range tasks {
 		err := t.registerTask(task)
@@ -180,7 +183,10 @@ func isEmpty(id *tileboxv1.ID) bool {
 	return id.AsUUID() == uuid.Nil
 }
 
-// RunForever runs the task runner forever, looking for new tasks to run and polling for new tasks when idle.
+// RunForever polls for and executes tasks until ctx is canceled or an OS shutdown signal (SIGINT or SIGTERM) is received.
+// If a task is running during shutdown, its final result is reported before returning.
+//
+// Returns: Nil on context cancellation, deadline expiration, or shutdown signal.
 func (t *TaskRunner) RunForever(ctx context.Context) error {
 	ctxSignal, stop := signal.NotifyContext(ctx, runnerShutdownSignals()...)
 	defer stop()
@@ -188,7 +194,9 @@ func (t *TaskRunner) RunForever(ctx context.Context) error {
 	return t.pollingRunner.RunForever(ctxSignal)
 }
 
-// RunAll run the task runner and execute all tasks until there are no more tasks available.
+// RunAll executes available tasks until the cluster has no runnable work left or ctx is canceled.
+//
+// Returns: Nil once idle or canceled.
 func (t *TaskRunner) RunAll(ctx context.Context) error {
 	t.pollingRunner.service = t.service
 	return t.pollingRunner.RunAll(ctx)
@@ -389,9 +397,12 @@ func getTaskExecutionContext(ctx context.Context) *taskExecutionContext {
 	return executionContext.(*taskExecutionContext)
 }
 
-// GetCurrentCluster returns the current cluster slug.
+// GetCurrentCluster returns the slug of the cluster running the current task.
 //
-// This function is intended to be used in tasks to get the current cluster slug.
+// Parameters:
+//   - ctx: Task execution context passed to ExecutableTask.Execute.
+//
+// Returns: The cluster slug, or an error if ctx is not a task execution context.
 func GetCurrentCluster(ctx context.Context) (string, error) {
 	executionContext := getTaskExecutionContext(ctx)
 	if executionContext == nil {
@@ -400,7 +411,13 @@ func GetCurrentCluster(ctx context.Context) (string, error) {
 	return executionContext.runner.cluster, nil
 }
 
-// SetTaskDisplay sets the label name of the current task.
+// SetTaskDisplay sets the display label shown for the current task in job views and task graphs.
+//
+// Parameters:
+//   - ctx: Task execution context passed to ExecutableTask.Execute.
+//   - display: New display label reported when the task finishes.
+//
+// Returns: An error if ctx is not a task execution context.
 func SetTaskDisplay(ctx context.Context, display string) error {
 	executionContext := getTaskExecutionContext(ctx)
 	if executionContext == nil {
@@ -410,12 +427,21 @@ func SetTaskDisplay(ctx context.Context, display string) error {
 	return nil
 }
 
-// SubmitSubtask submits a task to the task runner as a subtask of the current task.
+// SubmitSubtask queues a child task to be submitted when the current task completes.
+// Tasks implementing proto.Message are protobuf-marshaled; all other tasks are JSON-marshaled.
+// Safe to call concurrently from goroutines within the same task execution.
+//
+// Parameters:
+//   - ctx: Task execution context passed to ExecutableTask.Execute.
+//   - task: Non-nil task value to enqueue.
 //
 // Options:
-//   - subtask.WithDependencies: sets the dependencies of the task.
-//   - subtask.WithClusterSlug: sets the cluster slug of the cluster where the task will be executed. Defaults to the cluster of the task runner.
-//   - subtask.WithMaxRetries: sets the maximum number of times a task can be automatically retried. Defaults to 0.
+//   - subtask.WithDependencies: runs this subtask only after the given FutureTask handles complete.
+//   - subtask.WithClusterSlug: selects the target cluster; defaults to the current runner's cluster.
+//   - subtask.WithMaxRetries: sets the automatic retry limit; defaults to 0.
+//   - subtask.WithOptional: allows this subtask to fail without failing the job.
+//
+// Returns: A FutureTask handle usable in subtask.WithDependencies for later subtasks in the same execution, or an error if ctx is not a task execution context, task is nil or invalid, or a dependency is invalid.
 func SubmitSubtask(ctx context.Context, task Task, options ...subtask.SubmitOption) (subtask.FutureTask, error) {
 	executionContext := getTaskExecutionContext(ctx)
 	if executionContext == nil {
@@ -488,8 +514,13 @@ func SubmitSubtask(ctx context.Context, task Task, options ...subtask.SubmitOpti
 	return subtask.FutureTask(newTaskIndex), nil
 }
 
-// SubmitSubtasks submits multiple tasks to the task runner as subtask of the current task.
-// It is similar to SubmitSubtask, but it takes a slice of tasks instead of a single task.
+// SubmitSubtasks queues every task in tasks as a child of the current task using the same options.
+//
+// Parameters:
+//   - ctx: Task execution context passed to ExecutableTask.Execute.
+//   - tasks: Tasks to enqueue in order.
+//
+// Returns: Handles for all queued subtasks. On error, returns the handles queued before the failure alongside the error.
 func SubmitSubtasks(ctx context.Context, tasks []Task, options ...subtask.SubmitOption) ([]subtask.FutureTask, error) {
 	futureTasks := make([]subtask.FutureTask, 0, len(tasks))
 	for _, task := range tasks {
@@ -514,10 +545,12 @@ type taskProgressIndicator struct {
 // ProgressTracker is an interface for updating the total work and completed work units for a named progress
 // indicator for a job.
 type ProgressTracker interface {
-	// Add a given amount of total work to be done to the progress indicator.
+	// Add increments this indicator's total work count by n.
+	// Requires the task execution context passed to ExecutableTask.Execute; safe for concurrent use within a task.
 	Add(context.Context, uint64) error
 
-	// Done marks a given amount of work as done.
+	// Done increments this indicator's completed work count by n.
+	// Requires the task execution context passed to ExecutableTask.Execute; safe for concurrent use within a task.
 	Done(context.Context, uint64) error
 }
 
@@ -566,23 +599,26 @@ func (p *progressTracker) getProgressUpdate(ctx context.Context) (*taskProgressI
 	return progress, nil
 }
 
-// DefaultProgress returns the default, unnamed progress indicator instance for tracking job progress.
+// DefaultProgress returns the unnamed ProgressTracker for tracking overall job progress.
+// Call Add and Done with a task execution context to record updates.
 func DefaultProgress() ProgressTracker {
 	return &progressTracker{}
 }
 
-// Progress returns a named progress indicator instance for tracking job progress.
+// Progress returns a ProgressTracker identified by label for tracking a named job progress indicator.
+// Call Add and Done with a task execution context to record updates.
 func Progress(label string) ProgressTracker {
 	return &progressTracker{label: label}
 }
 
-// WithTaskSpanResult is a helper function that wraps a function with a tracing span.
-// It returns the result of the function and an error if any.
+// WithTaskSpanResult calls WithSpanResult to wrap f in a tracing span using the current task runner's tracer.
+// If ctx is not a task execution context or the runner has no tracer, f runs without creating a span.
 func WithTaskSpanResult[Result any](ctx context.Context, name string, f func(ctx context.Context) (Result, error)) (Result, error) {
 	return WithSpanResult(ctx, name, f)
 }
 
-// WithTaskSpan is a helper function that wraps a function with a tracing span.
+// WithTaskSpan calls WithSpan to wrap f in a tracing span using the current task runner's tracer.
+// If ctx is not a task execution context or the runner has no tracer, f runs without creating a span.
 func WithTaskSpan(ctx context.Context, name string, f func(ctx context.Context) error) error {
 	return WithSpan(ctx, name, f)
 }

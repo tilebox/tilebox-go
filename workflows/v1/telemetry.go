@@ -33,11 +33,8 @@ var (
 	slogHandlers            []slog.Handler
 )
 
-// ConfigureConsoleLogging configures the default slog logger to write logs to stdout at the given level.
-//
-// Console logging is composed with the Tilebox log exporter configured by ConfigureTileboxTelemetry.
-// Calling either function first causes future slog records to be sent to both destinations.
-// Without ConfigureTileboxTelemetry, logs are only written to the console.
+// ConfigureConsoleLogging configures the default slog logger to write colored text logs to stdout at level and above.
+// Only the first call takes effect. Calling both ConfigureConsoleLogging and ConfigureTileboxTelemetry in either order sends logs to both stdout and Tilebox.
 func ConfigureConsoleLogging(level slog.Level) {
 	consoleLogHandlerOnce.Do(func() {
 		configureSlogHandler(logger.NewConsoleHandler(logger.WithLevel(level)))
@@ -68,13 +65,15 @@ func WithSpan(ctx context.Context, name string, f func(ctx context.Context) erro
 
 func noShutdown(context.Context) {}
 
-// ConfigureTileboxTelemetry configures the global tracer provider and default slog logger
-// to export traces and logs to the Tilebox API. Call it before constructing clients.
-// Existing SDK tracer providers and custom slog handlers are preserved and composed
-// with the Tilebox exporters. Non-SDK custom tracer providers are left unchanged.
-// An empty API key or non-HTTP(S) URL skips setup; exporter errors are reported to otel.Handle.
-// Logging is configured once, and tracing once per SDK tracer provider.
-// The returned shutdown function flushes and closes any exporters configured by this call.
+// ConfigureTileboxTelemetry configures the global OpenTelemetry tracer provider and default slog logger to export traces and logs to Tilebox.
+// Call it before constructing clients. Existing SDK tracer providers and custom slog handlers are preserved and composed with the Tilebox exporters; non-SDK tracer providers are left unchanged.
+// Exporter initialization errors are reported to otel.Handle. Logging is configured once, and tracing once per SDK tracer provider.
+//
+// Parameters:
+//   - apiURL: HTTP(S) base URL of the Tilebox API; non-HTTP(S) URLs skip setup.
+//   - apiKey: Tilebox API key; an empty key skips setup.
+//
+// Returns: A shutdown function that flushes and closes any exporters created by this call (no-op when setup is skipped).
 func ConfigureTileboxTelemetry(ctx context.Context, apiURL, apiKey string) func(context.Context) {
 	if apiKey == "" || !isHTTPURL(apiURL) {
 		return noShutdown

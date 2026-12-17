@@ -10,8 +10,8 @@ import (
 	"connectrpc.com/connect/v2/connecthttp"
 )
 
-// New creates a Connect client that can be shared by Accounts, Datasets, and
-// Workflows. Defaults are https://api.tilebox.com, TILEBOX_API_KEY, SDK metadata,
+// New creates a Connect client that can be shared by Accounts, Datasets, Storage,
+// and Workflows. Defaults are https://api.tilebox.com, TILEBOX_API_KEY, SDK metadata,
 // and binary Connect over pooled HTTP/2 (HTTP/1.1 fallback) with transient retries.
 // Construction does not configure global telemetry providers or loggers.
 func New(options ...Option) *connect.Client {
@@ -53,6 +53,7 @@ type config struct {
 type Option func(*config)
 
 // WithURL sets the HTTP(S) API URL or Unix socket path.
+// Any value without an http:// or https:// prefix is treated as a Unix socket path.
 func WithURL(url string) Option {
 	return func(cfg *config) { cfg.url = url }
 }
