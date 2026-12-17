@@ -56,17 +56,17 @@ func (o slugOption) ApplyCreateOption(options *CreateOptions) {
 	options.Slug = o.slug
 }
 
-// WithName sets the cluster name for update requests.
+// WithName sets the cluster's display name.
 func WithName(name string) UpdateOption {
 	return nameOption{name: name}
 }
 
-// WithDescription sets the cluster description.
+// WithDescription sets the cluster's description.
 func WithDescription(description string) DescriptionOption {
 	return descriptionOption{description: description}
 }
 
-// WithSlug sets the optional cluster slug for create requests.
+// WithSlug sets an explicit cluster slug on creation; when omitted, the server generates one.
 func WithSlug(slug string) CreateOption {
 	return slugOption{slug: slug}
 }

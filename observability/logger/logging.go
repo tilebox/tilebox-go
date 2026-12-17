@@ -180,10 +180,13 @@ func NewOtelHandler(ctx context.Context, otelService *observability.Service, opt
 		}, nil
 }
 
-// NewAxiomHandlerFromEnv creates a new Axiom log handler. It reads the following environment variables:
+// NewAxiomHandlerFromEnv creates an OpenTelemetry slog.Handler that exports logs to Axiom via OTLP/HTTP.
+// It reads AXIOM_API_KEY and AXIOM_LOGS_DATASET from the environment, attaches active trace and span IDs to log records, and records log events on active spans.
 //
-//   - AXIOM_API_KEY: The Axiom API key.
-//   - AXIOM_LOGS_DATASET: The dataset where logs should be stored.
+// Parameters:
+//   - otelService: Service identity attached as OpenTelemetry resource attributes.
+//
+// Returns: The configured handler, a shutdown function that flushes and closes the exporter (no-op on error), and an error if required environment variables are missing or exporter setup fails.
 func NewAxiomHandlerFromEnv(ctx context.Context, otelService *observability.Service, options ...Option) (slog.Handler, func(context.Context), error) {
 	apiKey := os.Getenv("AXIOM_API_KEY")
 	if apiKey == "" {
@@ -225,7 +228,7 @@ func NewConsoleHandler(options ...Option) slog.Handler {
 	}
 }
 
-// New creates a new slog.Logger with the given handlers.
+// New creates a slog.Logger that fans out every log record to all provided handlers.
 func New(handlers ...slog.Handler) *slog.Logger {
 	return slog.New(slogmulti.Fanout(handlers...))
 }

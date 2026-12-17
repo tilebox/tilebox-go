@@ -45,23 +45,35 @@ type RunnerEnvironmentVariable struct {
 }
 
 type ClusterClient interface {
-	// Create creates a new cluster with the given name.
+	// Create creates a cluster with the given display name.
+	//
+	// Parameters:
+	//   - name: Human-readable cluster display name.
 	Create(ctx context.Context, name string, options ...cluster.CreateOption) (*Cluster, error)
 
-	// Update updates an existing cluster by its slug.
+	// Update modifies an existing cluster's display name or description; omitted options remain unchanged.
+	//
+	// Parameters:
+	//   - slug: Cluster slug identifying the cluster to update.
 	Update(ctx context.Context, slug string, options ...cluster.UpdateOption) (*Cluster, error)
 
-	// Get returns a cluster by its slug.
+	// Get returns a cluster by slug.
+	//
+	// Parameters:
+	//   - slug: Cluster slug, or empty string to select the default cluster.
 	Get(ctx context.Context, slug string) (*Cluster, error)
 
-	// GetRunnerEnvironment returns deployments and resolved variables, including secrets.
-	// An empty slug selects the default cluster.
+	// GetRunnerEnvironment returns deployed workflows and resolved runtime variables, including secret values.
+	// Never log or persist the returned secret values.
+	//
+	// Parameters:
+	//   - slug: Cluster slug, or empty string to select the default cluster.
 	GetRunnerEnvironment(ctx context.Context, slug string) (*ClusterRunnerEnvironment, error)
 
-	// Delete deletes a cluster by its slug.
+	// Delete removes a deletable cluster identified by slug.
 	Delete(ctx context.Context, slug string) error
 
-	// List returns a list of all available clusters.
+	// List returns every cluster in the authenticated namespace.
 	List(ctx context.Context) ([]*Cluster, error)
 }
 

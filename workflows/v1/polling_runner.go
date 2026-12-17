@@ -27,15 +27,14 @@ const maxTaskFailedRetries = 3
 // cancellation. The scheduler requeues it without counting a failed attempt.
 var ErrTaskInterrupted = errors.New("task interrupted")
 
-// TaskExecutor is responsible for actually executing a task and keeping track of which tasks can be executed.
+// TaskExecutor advertises runnable task identifiers and executes claimed tasks for a PollingTaskRunner.
 type TaskExecutor interface {
-	// TaskIdentifiers returns the current task capabilities of this executor.
-	// This method must be cheap and non-blocking. It should only read current in-memory state and must not poll remote
-	// APIs, download artifacts, or start runtimes.
+	// TaskIdentifiers returns the task identifiers this executor can currently run.
+	// Implementations must be cheap and non-blocking: read in-memory state only, and never poll remote APIs, download artifacts, or start runtimes.
 	TaskIdentifiers() []*workflowsv1.TaskIdentifier
 
-	// Errors and failed results count against the task's retry limit. Return
-	// ErrTaskInterrupted (or wrap it) only when deliberately interrupting work.
+	// ExecuteTask runs a single claimed task and returns its computed or failed response.
+	// Errors and failed results count against the task's retry limit. Return ErrTaskInterrupted (or wrap it) only when deliberately interrupting work so the scheduler requeues the task without consuming a retry.
 	ExecuteTask(ctx context.Context, task *workflowsv1.Task) (*workflowsv1.ExecuteTaskResponse, error)
 }
 
@@ -86,28 +85,41 @@ func NewPollingTaskRunner(service TaskService, clusterSlug string, executor Task
 	return runner
 }
 
+// RunForever polls for and executes tasks until ctx is canceled, ctx expires, or StopRequestingNewTasks is called and in-flight work finishes.
+// Unlike TaskRunner.RunForever, it does not register OS signal handlers.
+//
+// Returns: Nil on context cancellation, deadline expiration, or graceful drain.
 func (r *PollingTaskRunner) RunForever(ctx context.Context) error {
 	return r.run(ctx, false)
 }
 
+// RunAll polls for and executes tasks until the server returns no work, the executor advertises no identifiers, or ctx is canceled.
+//
+// Returns: Nil once idle or canceled.
 func (r *PollingTaskRunner) RunAll(ctx context.Context) error {
 	return r.run(ctx, true)
 }
 
+// StopRequestingNewTasks stops the runner from claiming new work while allowing any active task to finish and report its result.
+// Safe to call concurrently with RunForever or RunAll.
 func (r *PollingTaskRunner) StopRequestingNewTasks() {
 	r.requestNewTasks.Store(false)
 }
 
+// IsRequestingTasks reports whether the runner is still accepting new tasks (true until StopRequestingNewTasks is called).
 func (r *PollingTaskRunner) IsRequestingTasks() bool {
 	return r.requestNewTasks.Load()
 }
 
+// HasActiveTask reports whether the runner is currently executing a claimed task.
 func (r *PollingTaskRunner) HasActiveTask() bool {
 	r.activeMu.Lock()
 	defer r.activeMu.Unlock()
 	return r.activeTask != nil
 }
 
+// InterruptActiveTask cancels the active task's lease extension and reports it as interrupted so the scheduler requeues it without consuming a retry.
+// If no task is active, it does nothing and returns nil.
 func (r *PollingTaskRunner) InterruptActiveTask(ctx context.Context) error {
 	activeTask := r.takeActiveTask()
 	if activeTask == nil || activeTask.GetId() == nil || activeTask.GetId().AsUUID() == uuid.Nil {

@@ -31,6 +31,7 @@ func WithWriteAccess() Option {
 }
 
 // OpenBucket opens a cloud location by slug. The caller must close the bucket.
+// Temporary credentials are refreshed automatically before expiry.
 // By default, delegated sessions use the location's configured permissions.
 // Azure sessions pin their SAS scope across renewals, so changing AllowWrite
 // on a location opened with default permissions requires reopening on Azure.
@@ -39,7 +40,8 @@ func OpenBucket(ctx context.Context, client Client, slug string, options ...Opti
 	return openBucket(ctx, client, slug, nil, options)
 }
 
-// OpenBucketByID opens the location identified by id. Refreshes use the same ID.
+// OpenBucketByID opens a cloud location by UUID, with the same permission, renewal, and closing behavior as OpenBucket.
+// Credential refreshes use the same ID.
 func OpenBucketByID(ctx context.Context, client Client, id uuid.UUID, options ...Option) (*blob.Bucket, error) {
 	return openBucket(ctx, client, "", &id, options)
 }

@@ -17,11 +17,16 @@ import (
 )
 
 type DatapointClient interface {
-	// GetInto get a single datapoint by its ID from one or more collections of the same dataset into a proto.Message.
+	// GetInto fetches a single datapoint by ID and unmarshals it into datapoint.
+	//
+	// Parameters:
+	//   - datasetID: UUID of the target dataset.
+	//   - datapointID: UUID of the datapoint to fetch.
+	//   - datapoint: Destination protobuf message matching the dataset schema.
 	//
 	// Options:
-	//   - WithCollections / WithCollectionIDs: specifies the collections to query. If no collections are specified, all collections of the dataset will be queried. (Optional)
-	//   - WithSkipData: can be used to skip the actual data, only returning required datapoint fields. (Optional)
+	//   - WithCollections / WithCollectionIDs: restricts lookup to the given collections; defaults to all collections in the dataset.
+	//   - WithSkipData: omits custom payload fields and returns only required system fields.
 	//
 	// Other QueryOption values are not supported by GetInto and return an error.
 	//
@@ -31,19 +36,20 @@ type DatapointClient interface {
 	//	err = client.Datapoints.GetInto(ctx, datasetID, datapointID, &datapoint)
 	GetInto(ctx context.Context, datasetID uuid.UUID, datapointID uuid.UUID, datapoint proto.Message, options ...QueryOption) error
 
-	// Query datapoints from one or more collections of the same dataset.
+	// Query streams raw protobuf-encoded datapoints from a dataset across pages lazily.
+	// Use As or CollectAs to unmarshal yielded byte slices into a typed proto.Message.
+	//
+	// Parameters:
+	//   - datasetID: UUID of the target dataset.
 	//
 	// Options:
-	//   - WithCollections / WithCollectionIDs: specifies the collections to query. If no collections are specified, all collections of the dataset will be queried. (Optional)
-	//   - WithTemporalExtent: specifies the time or data point interval for which data should be loaded. Defaults to collection availability. (Optional)
-	//   - WithSpatialExtent: specifies the spatial extent for which data should be loaded. (Optional)
-	//   - WithFilters: specifies filters over queryable dataset fields. (Optional)
-	//   - WithSkipData: can be used to skip the actual data when loading datapoints, only returning required datapoint fields. (Optional)
-	//   - WithCursor: starts the query after a cursor returned by a previous page. (Optional)
-	//   - WithLimit: limits the total number of datapoints returned. Defaults to unlimited.
-	//
-	// Pagination is handled automatically under the hood. The datapoints are lazily loaded and returned as a sequence of bytes.
-	// The output sequence can be transformed into a proto.Message using CollectAs / As.
+	//   - WithCollections / WithCollectionIDs: restricts the query to the given collections; defaults to all collections in the dataset.
+	//   - WithTemporalExtent: filters by time or datapoint ID interval; defaults to collection availability.
+	//   - WithSpatialExtent / WithSpatialExtentFilter: filters by geographic geometry.
+	//   - WithFilters: filters by queryable dataset field expressions.
+	//   - WithSkipData: omits custom payload fields and returns only required system fields.
+	//   - WithCursor: resumes after a cursor returned by a previous page.
+	//   - WithLimit: caps the total number of yielded datapoints; defaults to unlimited.
 	//
 	// Example usage:
 	//
@@ -62,22 +68,27 @@ type DatapointClient interface {
 	// Documentation: https://docs.tilebox.com/datasets/query/querying-data
 	Query(ctx context.Context, datasetID uuid.UUID, options ...QueryOption) iter.Seq2[[]byte, error]
 
-	// QueryPage returns a single page of datapoints from one or more collections of the same dataset.
+	// QueryPage returns a single page of raw protobuf-encoded datapoints from a dataset.
+	//
+	// Parameters:
+	//   - datasetID: UUID of the target dataset.
 	//
 	// Options:
-	//   - WithCollections / WithCollectionIDs: specifies the collections to query. If no collections are specified, all collections of the dataset will be queried. (Optional)
-	//   - WithTemporalExtent: specifies the time or data point interval for which data should be loaded. Defaults to collection availability. (Optional)
-	//   - WithSpatialExtent: specifies the spatial extent for which data should be loaded. (Optional)
-	//   - WithFilters: specifies filters over queryable dataset fields. (Optional)
-	//   - WithSkipData: can be used to skip the actual data when loading datapoints, only returning required datapoint fields. (Optional)
-	//   - WithCursor: starts the query after a cursor returned by a previous page. (Optional)
-	//   - WithLimit: limits the number of datapoints returned in this page. Defaults to the server default.
+	//   - WithCollections / WithCollectionIDs: restricts the query to the given collections; defaults to all collections in the dataset.
+	//   - WithTemporalExtent: filters by time or datapoint ID interval; defaults to collection availability.
+	//   - WithSpatialExtent / WithSpatialExtentFilter: filters by geographic geometry.
+	//   - WithFilters: filters by queryable dataset field expressions.
+	//   - WithSkipData: omits custom payload fields and returns only required system fields.
+	//   - WithCursor: resumes after a cursor returned by a previous page.
+	//   - WithLimit: caps the number of datapoints in this page; defaults to the server default.
 	QueryPage(ctx context.Context, datasetID uuid.UUID, options ...QueryOption) (*DatapointPage, error)
 
-	// QueryInto queries datapoints from one or more collections of the same dataset into a slice of datapoints of a
-	// compatible proto.Message type.
+	// QueryInto fetches all matching datapoints across pages and unmarshals them into datapoints.
+	// Accepts the same QueryOption values as Query.
 	//
-	// QueryInto is a convenience function for Query, when no manual pagination or custom iteration is required.
+	// Parameters:
+	//   - datasetID: UUID of the target dataset.
+	//   - datapoints: Non-nil pointer to a slice of proto.Message pointers (for example, *[]*v1.Sentinel1Sar) populated with the results.
 	//
 	// Example usage:
 	//
@@ -85,26 +96,32 @@ type DatapointClient interface {
 	//	err := client.Datapoints.QueryInto(ctx, datasetID, &datapoints, WithTemporalExtent(timeInterval))
 	QueryInto(ctx context.Context, datasetID uuid.UUID, datapoints any, options ...QueryOption) error
 
-	// Ingest datapoints into a collection.
+	// Ingest writes datapoints into a collection in chunks of up to 8,192 items.
 	//
-	// data is a list of datapoints to ingest that should be created using Datapoints.
+	// Parameters:
+	//   - collectionID: UUID of the target collection.
+	//   - datapoints: Non-nil pointer to a slice of proto.Message pointers (for example, *[]*v1.Sentinel1Sar).
+	//   - allowExisting: When true, already-ingested datapoints are ignored and counted in IngestResponse.NumExisting for idempotent retries. When false, duplicates return an error.
 	//
-	// allowExisting specifies whether to allow existing datapoints as part of the request. If true, datapoints that already
-	// exist will be ignored, and the number of such existing datapoints will be returned in the response. If false, any
-	// datapoints that already exist will result in an error. Setting this to true is useful for achieving idempotency (e.g.
-	// allowing re-ingestion of datapoints that have already been ingested in the past).
+	// Returns: Counts of created and existing datapoints plus datapoint IDs in input order.
 	Ingest(ctx context.Context, collectionID uuid.UUID, datapoints any, allowExisting bool) (*IngestResponse, error)
 
-	// Delete datapoints from a collection.
+	// Delete removes datapoints from a collection using each message's id field, in chunks of up to 8,192 items.
 	//
-	// The datapoints are identified by their IDs.
+	// Parameters:
+	//   - collectionID: UUID of the target collection.
+	//   - datapoints: Non-nil pointer to a slice of proto.Message pointers carrying a UUID id field.
 	//
-	// Returns the number of deleted datapoints.
+	// Returns: The total number of deleted datapoints.
 	Delete(ctx context.Context, collectionID uuid.UUID, datapoints any) (int64, error)
 
-	// DeleteIDs deletes datapoints from a collection by their IDs.
+	// DeleteIDs removes datapoints with the given IDs from a collection in chunks of up to 8,192 items.
 	//
-	// Returns the number of deleted datapoints.
+	// Parameters:
+	//   - collectionID: UUID of the target collection.
+	//   - datapointIDs: UUIDs of the datapoints to delete.
+	//
+	// Returns: The total number of deleted datapoints.
 	DeleteIDs(ctx context.Context, collectionID uuid.UUID, datapointIDs []uuid.UUID) (int64, error)
 }
 
@@ -161,15 +178,13 @@ func WithTemporalExtent(temporalExtent query.TemporalExtent) QueryOption {
 	}
 }
 
-// WithSpatialExtent specifies the geographical extent in which to query data.
-// Optional, if not specified the query will return all results found globally.
-// Convenience wrapper for WithSpatialExtentFilter applying a default spatial filter mode and coordinate system.
+// WithSpatialExtent restricts results to datapoints matching geometry using the default spatial intersection mode and coordinate system.
+// Without a spatial filter, queries match globally.
 func WithSpatialExtent(geometry orb.Geometry) QueryOption {
 	return WithSpatialExtentFilter(&query.SpatialFilter{Geometry: geometry})
 }
 
-// WithSpatialExtentFilter specifies a geographical extent as well as an intersection mode and coordinate system to use
-// for spatial filtering when querying data.
+// WithSpatialExtentFilter restricts results using a spatial extent with an explicit intersection mode and coordinate system.
 func WithSpatialExtentFilter(spatialExtent query.SpatialExtent) QueryOption {
 	return func(cfg *queryOptions) {
 		cfg.spatialExtent = spatialExtent
@@ -184,25 +199,21 @@ func WithFilters(filters ...query.Expression) QueryOption {
 	}
 }
 
-// WithCollections specifies the collections to query. If no collections are specified, all collections of the dataset will be queried.
+// WithCollections restricts the query to the given collections. Multiple calls append; omitting collections queries every collection in the dataset.
 func WithCollections(collections ...*Collection) QueryOption {
 	return WithCollectionIDs(lo.Map(collections, func(c *Collection, _ int) uuid.UUID {
 		return c.ID
 	})...)
 }
 
-// WithCollectionIDs specifies the collection IDs to query. If no collections are specified, all collections of the dataset will be queried.
+// WithCollectionIDs restricts the query to the given collection UUIDs. Multiple calls append; omitting collections queries every collection in the dataset.
 func WithCollectionIDs(collectionIDs ...uuid.UUID) QueryOption {
 	return func(cfg *queryOptions) {
 		cfg.collectionIDs = append(cfg.collectionIDs, collectionIDs...)
 	}
 }
 
-// WithSkipData skips the data when querying datapoints.
-// It is an optional flag for omitting the actual datapoint data from the response.
-// If set, only the required datapoint fields will be returned.
-//
-// Defaults to false.
+// WithSkipData omits custom payload fields from each datapoint, returning only required system fields (time, id, ingestion_time, and geometry for spatiotemporal datasets).
 func WithSkipData() QueryOption {
 	return func(cfg *queryOptions) {
 		cfg.skipData = true
@@ -216,12 +227,9 @@ func WithCursor(cursor *Cursor) QueryOption {
 	}
 }
 
-// WithLimit limits the number of query results returned.
-//
-// For auto-paginated query methods, the limit applies to the total number of datapoints yielded. For page query
-// methods, the limit applies to the single page returned.
-//
-// Defaults to unlimited.
+// WithLimit caps the number of datapoints returned.
+// For auto-paginated queries (Query, QueryInto), the limit applies to the total yielded datapoints.
+// For QueryPage, it caps the single page. Non-positive values are ignored.
 func WithLimit(limit int64) QueryOption {
 	return func(cfg *queryOptions) {
 		if limit > 0 {
@@ -537,14 +545,17 @@ func (d datapointClient) queryPage(ctx context.Context, datasetID uuid.UUID, cfg
 	}, nil
 }
 
-// CollectAs converts a sequence of bytes into a slice of proto.Message.
+// CollectAs unmarshals every raw protobuf datapoint in seq into a slice of T.
+// T must be a pointer to a generated protobuf message struct.
+//
+// Returns: All unmarshaled datapoints, or nil and the first upstream or unmarshal error.
 func CollectAs[T proto.Message](seq iter.Seq2[[]byte, error]) ([]T, error) {
 	return Collect(As[T](seq))
 }
 
-// Collect converts any sequence into a slice.
+// Collect drains a sequence into a slice.
 //
-// It returns an error if any of the elements in the sequence has a non-nil error.
+// Returns: All yielded elements, or nil and the first non-nil error encountered during iteration.
 func Collect[K any](seq iter.Seq2[K, error]) ([]K, error) {
 	s := make([]K, 0)
 
@@ -557,7 +568,8 @@ func Collect[K any](seq iter.Seq2[K, error]) ([]K, error) {
 	return s, nil
 }
 
-// As converts a sequence of bytes into a sequence of proto.Message.
+// As lazily unmarshals a sequence of raw protobuf datapoints into typed proto.Message values of type T.
+// T must be a pointer to a generated protobuf message struct. Iteration stops on the first upstream or unmarshal error.
 func As[T proto.Message](seq iter.Seq2[[]byte, error]) iter.Seq2[T, error] {
 	var t T
 	descriptor := reflect.New(reflect.TypeOf(t).Elem()).Interface().(T).ProtoReflect()

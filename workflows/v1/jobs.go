@@ -260,35 +260,39 @@ func (state TaskState) MarshalJSON() ([]byte, error) {
 }
 
 type JobClient interface {
-	// Submit submits a job to a cluster.
+	// Submit creates and queues a job with one or more root tasks.
+	// Tasks implementing proto.Message are protobuf-marshaled; all other tasks are JSON-marshaled.
+	//
+	// Parameters:
+	//   - jobName: Display name for the job.
+	//   - tasks: Non-empty slice of root tasks to run.
 	//
 	// Options:
-	//   - job.WithMaxRetries: sets the maximum number of times a job can be automatically retried. Defaults to 0.
-	//   - job.WithClusterSlug: sets the cluster slug of the cluster where the job will be executed. Defaults to the default cluster.
+	//   - job.WithWorkflowID: scopes all root tasks to a workflow; defaults to unscoped.
+	//   - job.WithClusterSlug: selects the target cluster; defaults to the default cluster.
+	//   - job.WithMaxRetries: sets the automatic retry limit for root tasks; defaults to 0.
 	//
 	// Documentation: https://docs.tilebox.com/workflows/concepts/jobs#submission
 	Submit(ctx context.Context, jobName string, tasks []Task, options ...job.SubmitOption) (*Job, error)
 
-	// Get returns a job by its ID.
+	// Get returns a job by ID, including progress indicators and execution statistics.
 	Get(ctx context.Context, jobID uuid.UUID) (*Job, error)
 
-	// ListTasks returns root tasks or the direct children of one task.
+	// ListTasks lazily iterates over root tasks or the direct children of one task without traversing deeper descendants.
 	//
 	// Options:
-	//   - job.WithParentTaskID: lists direct children of the specified task instead of root tasks. (Optional)
-	//   - job.WithCursor: starts after a cursor returned for the same sibling collection. (Optional)
-	//   - job.WithLimit: limits the total number of tasks returned. Defaults to unlimited.
-	//
-	// Pagination is handled automatically for this sibling collection. Child collections are not traversed.
+	//   - job.WithParentTaskID: lists direct children of the specified task instead of root tasks.
+	//   - job.WithCursor: resumes after a cursor returned for the same sibling collection.
+	//   - job.WithLimit: caps the total number of yielded tasks; defaults to unlimited.
 	ListTasks(ctx context.Context, jobID uuid.UUID, options ...job.TaskListOption) iter.Seq2[*JobTask, error]
 
 	// ListTasksPage returns one page of root tasks or direct children of one task.
 	//
 	// Options:
-	//   - job.WithParentTaskID: lists direct children of the specified task instead of root tasks. (Optional)
-	//   - job.WithCursor: starts after a cursor returned for the same sibling collection. (Optional)
-	//   - job.WithLimit: limits the number of tasks returned in this page. Defaults to the server default.
-	//   - job.WithPrefetchChildren: includes the first child page for each task returned in this page. (Optional)
+	//   - job.WithParentTaskID: lists direct children of the specified task instead of root tasks.
+	//   - job.WithCursor: resumes after a cursor returned for the same sibling collection.
+	//   - job.WithLimit: caps the number of tasks in this page; defaults to the server default.
+	//   - job.WithPrefetchChildren: includes the first child page for each task returned in this page.
 	ListTasksPage(ctx context.Context, jobID uuid.UUID, options ...job.TaskPageOption) (*JobTaskPage, error)
 
 	// QueryTasks returns user-visible tasks at any depth in ascending task ID order.
@@ -300,101 +304,91 @@ type JobClient interface {
 	// job.WithLimit caps the page size; use job.WithCursor to resume with the same filters.
 	QueryTasksPage(ctx context.Context, jobID uuid.UUID, options ...job.TaskQueryOption) (*JobTaskQueryPage, error)
 
-	// Retry retries a job.
+	// Retry reschedules failed tasks in a job for another run.
 	//
-	// Returns the number of rescheduled tasks.
+	// Returns: The number of rescheduled tasks.
 	//
 	// Documentation: https://docs.tilebox.com/workflows/concepts/jobs#retry-handling
 	Retry(ctx context.Context, jobID uuid.UUID) (int64, error)
 
-	// Cancel cancels a job.
+	// Cancel stops a job and cancels its queued tasks.
 	//
 	// Documentation: https://docs.tilebox.com/workflows/concepts/jobs#cancellation
 	Cancel(ctx context.Context, jobID uuid.UUID) error
 
-	// Query returns a list of jobs matching the provided options.
+	// Query lazily iterates over jobs matching the given filters across pages.
+	// Use Collect to drain the returned sequence into a slice.
 	//
 	// Options:
-	//   - job.WithTemporalExtent: specifies the time or ID interval for which jobs should be queried. (Optional)
-	//   - job.WithAutomationIDs: specifies the automation IDs to filter jobs by. Only jobs submitted by the specified
-	//  automation will be returned. (Optional)
-	//   - job.WithClusterSlugs: specifies the cluster slugs to filter jobs by. Only jobs submitted to the specified
-	//     clusters will be returned. (Optional)
-	//   - job.WithJobStates: specifies the job state to filter jobs by. Only jobs with the specified state will be returned. (Optional)
-	//   - job.WithTaskStates: specifies task states to filter jobs by. Only jobs with at least one task in one of the
-	//     specified states will be returned. (Optional)
-	//   - job.WithJobName: specifies the job name to filter jobs by. Only jobs with the specified name will be returned. (Optional)
-	//   - job.WithCursor: starts the query after a cursor returned by a previous page. (Optional)
-	//   - job.WithLimit: limits the total number of jobs returned. Defaults to unlimited.
-	//   - job.WithSortDirection: specifies the direction to sort jobs by submission date. (Optional)
-	//
-	// Pagination is handled automatically under the hood. The jobs are lazily loaded and returned as a sequence.
-	// The output sequence can be transformed into a slice using Collect.
+	//   - job.WithTemporalExtent: filters by submission time or job ID interval.
+	//   - job.WithAutomationIDs: matches jobs submitted by any of the given automations.
+	//   - job.WithClusterSlugs: matches jobs with tasks on any of the given clusters.
+	//   - job.WithWorkflowReferences: matches jobs with at least one task scoped to any of the given workflows.
+	//   - job.WithJobStates: matches jobs in any of the given states.
+	//   - job.WithTaskStates: matches jobs containing at least one task in any of the given states.
+	//   - job.WithJobName: filters jobs by name.
+	//   - job.WithCursor: resumes after a cursor returned by a previous page.
+	//   - job.WithLimit: caps the total number of yielded jobs; defaults to unlimited.
+	//   - job.WithSortDirection: sorts by submission time ascending or descending; defaults to the server default.
 	Query(ctx context.Context, options ...job.QueryOption) iter.Seq2[*Job, error]
 
-	// QueryPage returns a single page of jobs matching the provided options.
+	// QueryPage returns one page of jobs matching the given filters.
 	//
 	// Options:
-	//   - job.WithTemporalExtent: specifies the time or ID interval for which jobs should be queried. (Optional)
-	//   - job.WithAutomationIDs: specifies the automation IDs to filter jobs by. Only jobs submitted by the specified
-	//  automation will be returned. (Optional)
-	//   - job.WithClusterSlugs: specifies the cluster slugs to filter jobs by. Only jobs submitted to the specified
-	//     clusters will be returned. (Optional)
-	//   - job.WithJobStates: specifies the job state to filter jobs by. Only jobs with the specified state will be returned. (Optional)
-	//   - job.WithTaskStates: specifies task states to filter jobs by. Only jobs with at least one task in one of the
-	//     specified states will be returned. (Optional)
-	//   - job.WithJobName: specifies the job name to filter jobs by. Only jobs with the specified name will be returned. (Optional)
-	//   - job.WithCursor: starts the query after a cursor returned by a previous page. (Optional)
-	//   - job.WithLimit: limits the number of jobs returned in this page. Defaults to the server default.
-	//   - job.WithSortDirection: specifies the direction to sort jobs by submission date. (Optional)
+	//   - job.WithTemporalExtent: filters by submission time or job ID interval.
+	//   - job.WithAutomationIDs: matches jobs submitted by any of the given automations.
+	//   - job.WithClusterSlugs: matches jobs with tasks on any of the given clusters.
+	//   - job.WithWorkflowReferences: matches jobs with at least one task scoped to any of the given workflows.
+	//   - job.WithJobStates: matches jobs in any of the given states.
+	//   - job.WithTaskStates: matches jobs containing at least one task in any of the given states.
+	//   - job.WithJobName: filters jobs by name.
+	//   - job.WithCursor: resumes after a cursor returned by a previous page.
+	//   - job.WithLimit: caps the number of jobs in this page; defaults to the server default.
+	//   - job.WithSortDirection: sorts by submission time ascending or descending; defaults to the server default.
 	QueryPage(ctx context.Context, options ...job.QueryOption) (*JobPage, error)
 
-	// QueryLogs returns the logs emitted while running a job.
+	// QueryLogs lazily iterates over log records emitted while running a job.
+	// Use Collect to drain the returned sequence into a slice.
 	//
 	// Options:
-	//   - job.WithTaskID: filters logs by task ID. Defaults to all tasks in the job.
-	//   - job.WithCursor: starts the query after a cursor returned by a previous page. (Optional)
-	//   - job.WithLimit: limits the total number of records returned. Defaults to unlimited.
-	//   - job.WithSortDirection: sorts records ascending or descending. Defaults to the server default.
-	//   - job.WithLogSeverityGroups: filters logs by severity group. Defaults to all severities.
-	//
-	// Pagination is handled automatically under the hood. The logs are lazily loaded and returned as a sequence.
-	// The output sequence can be transformed into a slice using Collect.
+	//   - job.WithTaskID: restricts logs to one task; defaults to all tasks in the job.
+	//   - job.WithLogSeverityGroups: matches logs in any of the given severity groups; defaults to all severities.
+	//   - job.WithCursor: resumes after a cursor returned by a previous page.
+	//   - job.WithLimit: caps the total number of yielded log records; defaults to unlimited.
+	//   - job.WithSortDirection: sorts records ascending or descending; defaults to the server default.
 	QueryLogs(ctx context.Context, jobID uuid.UUID, options ...job.LogQueryOption) iter.Seq2[*LogRecord, error]
 
-	// QueryLogsPage returns a single page of logs emitted while running a job.
+	// QueryLogsPage returns one page of log records emitted while running a job.
 	//
 	// Options:
-	//   - job.WithTaskID: filters logs by task ID. Defaults to all tasks in the job.
-	//   - job.WithCursor: starts the query after a cursor returned by a previous page. (Optional)
-	//   - job.WithLimit: limits the number of records returned in this page. Defaults to the server default.
-	//   - job.WithSortDirection: sorts records ascending or descending. Defaults to the server default.
-	//   - job.WithLogSeverityGroups: filters logs by severity group. Defaults to all severities.
+	//   - job.WithTaskID: restricts logs to one task; defaults to all tasks in the job.
+	//   - job.WithLogSeverityGroups: matches logs in any of the given severity groups; defaults to all severities.
+	//   - job.WithCursor: resumes after a cursor returned by a previous page.
+	//   - job.WithLimit: caps the number of records in this page; defaults to the server default.
+	//   - job.WithSortDirection: sorts records ascending or descending; defaults to the server default.
 	QueryLogsPage(ctx context.Context, jobID uuid.UUID, options ...job.LogQueryOption) (*LogPage, error)
 
 	// CountLogs returns log counts across all severities for a job.
 	// Use job.WithTaskID to restrict counts to one task.
 	CountLogs(ctx context.Context, jobID uuid.UUID, options ...job.LogCountOption) (*LogMessageCounts, error)
 
-	// QuerySpans returns the spans emitted while running a job.
+	// QuerySpans lazily iterates over trace spans emitted while running a job.
+	// Use Collect to drain the returned sequence into a slice.
 	//
 	// Options:
-	//   - job.WithTaskID: filters spans by task ID. Defaults to all tasks in the job.
-	//   - job.WithCursor: starts the query after a cursor returned by a previous page. (Optional)
-	//   - job.WithLimit: limits the total number of records returned. Defaults to unlimited.
-	//   - job.WithSortDirection: sorts records ascending or descending. Defaults to the server default.
-	//
-	// Pagination is handled automatically under the hood. The spans are lazily loaded and returned as a sequence.
-	// The output sequence can be transformed into a slice using Collect.
+	//   - job.WithTaskID: restricts spans to one task; defaults to all tasks in the job.
+	//   - job.WithCursor: resumes after a cursor returned by a previous page.
+	//   - job.WithLimit: caps the total number of yielded spans; defaults to unlimited.
+	//   - job.WithSortDirection: sorts spans ascending or descending; defaults to the server default.
 	QuerySpans(ctx context.Context, jobID uuid.UUID, options ...job.TelemetryQueryOption) iter.Seq2[*Span, error]
 
-	// QuerySpansPage returns a single page of spans emitted while running a job.
+	// QuerySpansPage returns one page of trace spans emitted while running a job.
 	//
 	// Options:
-	//   - job.WithTaskID: filters spans by task ID. Defaults to all tasks in the job.
-	//   - job.WithCursor: starts the query after a cursor returned by a previous page. (Optional)
-	//   - job.WithLimit: limits the number of records returned in this page. Defaults to the server default.
-	//   - job.WithSortDirection: sorts records ascending or descending. Defaults to the server default.
+	//   - job.WithTaskID: restricts spans to one task; defaults to all tasks in the job.
+	//   - job.WithCursor: resumes after a cursor returned by a previous page.
+	//   - job.WithLimit: caps the number of spans in this page; defaults to the server default.
+	//   - job.WithSortDirection: sorts spans ascending or descending; defaults to the server default.
 	QuerySpansPage(ctx context.Context, jobID uuid.UUID, options ...job.TelemetryQueryOption) (*SpanPage, error)
 }
 
@@ -1186,9 +1180,9 @@ func timeFromUnixNanos(unixNanos uint64) time.Time {
 	return time.Unix(0, int64(unixNanos)).UTC()
 }
 
-// Collect converts any sequence into a slice.
+// Collect drains a sequence into a slice.
 //
-// It returns an error if any of the elements in the sequence has a non-nil error.
+// Returns: All yielded elements, or nil and the first non-nil error encountered during iteration.
 func Collect[K any](seq iter.Seq2[K, error]) ([]K, error) {
 	s := make([]K, 0)
 

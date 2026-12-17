@@ -16,8 +16,12 @@ import (
 
 // SubscriptionClient manages notification subscriptions for storage locations.
 type SubscriptionClient interface {
-	// Create registers notification delivery and returns provider setup values.
+	// Create registers notification delivery for a storage location and returns provider setup values.
 	// Configure the provider to send notifications to the returned endpoint afterwards.
+	//
+	// Parameters:
+	//   - slug: Storage location slug.
+	//   - config: Non-nil provider config (*AWSSNSStorageSubscription, *GooglePubSubSubscriptionConfig, *AzureEventGridSubscriptionConfig, or *TileboxCLISubscriptionConfig).
 	Create(ctx context.Context, slug string, config StorageSubscriptionConfig) (*StorageSubscription, error)
 	// Get returns a subscription by its ID.
 	Get(ctx context.Context, subscriptionID uuid.UUID) (*StorageSubscription, error)
@@ -30,10 +34,14 @@ type SubscriptionClient interface {
 	// ListEventsPage returns one page of a location's events, newest receipt first.
 	ListEventsPage(ctx context.Context, slug string, options ...subscription.ListOption) (*StorageSubscriptionEventPage, error)
 	// NotifyObjectCreated sends a file-ready event to a TILEBOX_CLI subscription.
-	// objectPath must be relative to the location root, using slash separators without dot or parent components.
-	// A zero eventTime omits the timestamp. The call uses the shared RPC transport and retry policy.
+	// The call uses the shared RPC transport and retry policy.
 	// Retries may create duplicate jobs; an error may mean delivery succeeded but its response was lost.
 	// Use a context deadline to bound the call, including retries.
+	//
+	// Parameters:
+	//   - subscriptionID: UUID of the TILEBOX_CLI subscription.
+	//   - objectPath: Path relative to the location root, using slash separators without dot or parent components.
+	//   - eventTime: Provider event timestamp, or zero to omit it.
 	NotifyObjectCreated(ctx context.Context, subscriptionID uuid.UUID, objectPath string, eventTime time.Time) error
 }
 

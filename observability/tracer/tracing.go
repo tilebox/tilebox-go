@@ -63,7 +63,12 @@ func NewOtelProviderWithProcessors(otelService *observability.Service, processor
 
 func noShutdown(context.Context) {}
 
-// NewOtelProvider creates a new OpenTelemetry tracer provider.
+// NewOtelProvider creates an OpenTelemetry TracerProvider configured with AlwaysSample and an OTLP/HTTP span exporter.
+//
+// Parameters:
+//   - otelService: Service identity attached as OpenTelemetry resource attributes.
+//
+// Returns: The tracer provider, a shutdown function that flushes and closes the provider (no-op on error), and any exporter initialization error.
 func NewOtelProvider(ctx context.Context, otelService *observability.Service, options ...Option) (*trace.TracerProvider, func(ctx context.Context), error) {
 	processor, err := NewOtelSpanProcessor(ctx, options...)
 	if err != nil {
@@ -77,11 +82,13 @@ func NewOtelProvider(ctx context.Context, otelService *observability.Service, op
 	}, nil
 }
 
-// NewAxiomProviderFromEnv creates a new OpenTelemetry tracer provider that sends traces to Axiom.
-// It reads the following environment variables:
+// NewAxiomProviderFromEnv creates an OpenTelemetry TracerProvider that exports traces to Axiom via OTLP/HTTP.
+// It reads AXIOM_API_KEY and AXIOM_TRACES_DATASET from the environment and uses AlwaysSample.
 //
-//   - AXIOM_API_KEY: The Axiom API key.
-//   - AXIOM_TRACES_DATASET: The dataset where traces should be stored.
+// Parameters:
+//   - otelService: Service identity attached as OpenTelemetry resource attributes.
+//
+// Returns: The tracer provider, a shutdown function that flushes and closes the provider (no-op on error), and an error if required environment variables are missing or exporter setup fails.
 func NewAxiomProviderFromEnv(ctx context.Context, otelService *observability.Service, options ...Option) (*trace.TracerProvider, func(ctx context.Context), error) {
 	apiKey := os.Getenv("AXIOM_API_KEY")
 	if apiKey == "" {

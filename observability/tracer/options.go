@@ -13,24 +13,22 @@ type Options struct {
 
 type Option func(*Options)
 
-// WithEndpointURL sets the target endpoint URL (scheme, host, port, path) the Exporter will connect to.
+// WithEndpointURL sets the full OTLP/HTTP endpoint URL (scheme, host, port, and path) for trace export.
 func WithEndpointURL(endpoint string) Option {
 	return func(cfg *Options) {
 		cfg.Endpoint = endpoint
 	}
 }
 
-// WithHeaders sets headers to send on each HTTP request.
+// WithHeaders sets HTTP headers sent with each OTLP export request, replacing any earlier headers.
 func WithHeaders(headers map[string]string) Option {
 	return func(cfg *Options) {
 		cfg.Headers = headers
 	}
 }
 
-// WithExportInterval sets the maximum duration between batched exports.
-// If set to 0, traces will not be batched.
-//
-// Defaults to 5s.
+// WithExportInterval sets the maximum delay between batched span exports.
+// Defaults to 5s; zero or negative disables batching and exports synchronously.
 func WithExportInterval(exportInterval time.Duration) Option {
 	return func(cfg *Options) {
 		cfg.ExportInterval = exportInterval

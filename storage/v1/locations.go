@@ -122,7 +122,7 @@ func (c *Client) Get(ctx context.Context, slug string) (*Location, error) {
 	return c.get(ctx, workflowsv1.GetStorageLocationRequest_builder{Slug: &slug}.Build())
 }
 
-// GetByID resolves the location ID in a storage-triggered job's input.
+// GetByID returns a storage location by UUID, such as the location ID from a storage-triggered job's input.
 func (c *Client) GetByID(ctx context.Context, id uuid.UUID) (*Location, error) {
 	return c.get(ctx, workflowsv1.GetStorageLocationRequest_builder{Id: tileboxv1.NewUUID(id)}.Build())
 }
@@ -150,7 +150,8 @@ type UpdateLocationParams struct {
 	Reference LocationReference
 }
 
-// Update changes the display name, browsing prefix, or access settings. Provider coordinates are immutable.
+// Update changes a storage location's display name, browsing prefix, or access settings.
+// Provider coordinates are immutable. Setting params.DefaultPrefix requires supplying a complete params.Reference.
 func (c *Client) Update(ctx context.Context, slug string, params UpdateLocationParams) (*Location, error) {
 	ref := referenceToProto(params.Reference)
 	if params.DefaultPrefix != nil {
