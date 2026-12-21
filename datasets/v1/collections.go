@@ -40,19 +40,38 @@ func (c Collection) String() string {
 }
 
 type CollectionClient interface {
-	// Create creates a new collection in the dataset with the given name.
+	// Create creates a collection in the target dataset.
+	//
+	// Parameters:
+	//   - datasetID: UUID of the target dataset.
+	//   - name: Unique collection name within the dataset.
 	Create(ctx context.Context, datasetID uuid.UUID, name string) (*Collection, error)
 
-	// Get returns a collection by its name.
+	// Get returns the named collection in the target dataset.
+	//
+	// Parameters:
+	//   - datasetID: UUID of the target dataset.
+	//   - name: Collection name within the dataset.
 	Get(ctx context.Context, datasetID uuid.UUID, name string) (*Collection, error)
 
-	// GetOrCreate returns a collection by its name, creating it if it does not exist.
+	// GetOrCreate returns the named collection in the target dataset, creating it when not found.
+	//
+	// Parameters:
+	//   - datasetID: UUID of the target dataset.
+	//   - name: Collection name within the dataset.
 	GetOrCreate(ctx context.Context, datasetID uuid.UUID, name string) (*Collection, error)
 
-	// Delete deletes a collection by its id.
+	// Delete removes a collection and its datapoints from the target dataset.
+	//
+	// Parameters:
+	//   - datasetID: UUID of the target dataset.
+	//   - collectionID: UUID of the collection to delete.
 	Delete(ctx context.Context, datasetID uuid.UUID, collectionID uuid.UUID) error
 
-	// List returns a list of all available collections in the dataset.
+	// List returns every collection in the target dataset.
+	//
+	// Parameters:
+	//   - datasetID: UUID of the target dataset.
 	List(ctx context.Context, datasetID uuid.UUID) ([]*Collection, error)
 }
 

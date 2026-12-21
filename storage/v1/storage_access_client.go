@@ -129,7 +129,8 @@ func (c *Client) testAccess(ctx context.Context, request *workflowsv1.TestStorag
 	}, nil
 }
 
-// ListObjects returns one page. Keep slug, prefix, and delimiter unchanged between pages.
+// ListObjects returns one page of objects and common prefixes from a storage location.
+// Keep slug, prefix, and delimiter unchanged between pages.
 // Anonymous access supports listing. Local locations, client-managed access, and unconfigured
 // access return FailedPrecondition.
 func (c *Client) ListObjects(ctx context.Context, slug string, options ListObjectsOptions) (*ObjectPage, error) {
@@ -156,7 +157,8 @@ func (c *Client) CreateAccessSession(ctx context.Context, slug string, access Ac
 	return c.createAccessSession(ctx, workflowsv1.CreateStorageAccessSessionRequest_builder{Slug: &slug, Access: workflowsv1.StorageAccessPermission(access)}.Build())
 }
 
-// CreateAccessSessionByID is equivalent to CreateAccessSession for the ID in a storage-triggered job.
+// CreateAccessSessionByID returns connection settings for a location identified by UUID, such as the ID in a storage-triggered job.
+// It behaves identically to CreateAccessSession.
 func (c *Client) CreateAccessSessionByID(ctx context.Context, id uuid.UUID, access AccessPermission) (*AccessSession, error) {
 	return c.createAccessSession(ctx, workflowsv1.CreateStorageAccessSessionRequest_builder{Id: tileboxv1.NewUUID(id), Access: workflowsv1.StorageAccessPermission(access)}.Build())
 }

@@ -62,14 +62,14 @@ func WithPresentation(presentation *datasetsv1.DatasetPresentation) DatasetOptio
 	return func(options *datasetOptions) { options.presentation = presentation }
 }
 
-// WithSummary sets a short dataset description.
+// WithSummary sets the dataset's short summary. On update, omit this option to preserve the existing summary.
 func WithSummary(summary string) DatasetOption {
 	return func(options *datasetOptions) {
 		options.summary = &summary
 	}
 }
 
-// WithDescription sets the dataset's larger markdown documentation.
+// WithDescription sets the dataset's Markdown documentation. On update, omit this option to preserve the existing description.
 func WithDescription(description string) DatasetOption {
 	return func(options *datasetOptions) {
 		options.description = &description
@@ -92,25 +92,47 @@ func applyDatasetOptions(options ...DatasetOption) datasetOptions {
 }
 
 type DatasetClient interface {
-	// Create creates a new dataset with the given name, codeName, schema kind, and custom fields.
+	// Create registers a new dataset with the fixed fields required by kind plus any custom fields.
+	//
+	// Parameters:
+	//   - kind: Schema kind (KindTemporal or KindSpatiotemporal), which automatically adds time, id, ingestion_time, and geometry for spatiotemporal datasets.
+	//   - codeName: Machine-readable identifier used to form the dataset slug.
+	//   - name: Human-readable display name.
+	//   - fields: Custom schema fields appended after the fixed fields.
 	//
 	// Documentation: https://docs.tilebox.com/datasets/concepts/datasets#creating-a-dataset
 	Create(ctx context.Context, kind DatasetKind, codeName string, name string, fields []Field, options ...DatasetOption) (*Dataset, error)
 
-	// Update updates an existing dataset with the given id, name, codeName, schema kind, and custom fields.
+	// Update replaces the name, codeName, and schema of an existing dataset.
+	// Adding new fields is always allowed; removing fields or changing field types requires an empty dataset.
+	//
+	// Parameters:
+	//   - id: UUID of the dataset to update.
+	//   - kind: Schema kind (KindTemporal or KindSpatiotemporal).
+	//   - codeName: Machine-readable identifier used to form the dataset slug.
+	//   - name: Human-readable display name.
+	//   - fields: Complete list of custom schema fields appended after the fixed fields.
 	Update(ctx context.Context, id uuid.UUID, kind DatasetKind, codeName string, name string, fields []Field, options ...DatasetOption) (*Dataset, error)
 
-	// CreateOrUpdate creates a new dataset with the given name and codeName, or updates the schema of an existing dataset by adding new fields.
-	// If the dataset is empty, the schema can also be altered in a backwards incompatible way, by removing fields or changing their type.
-	// Otherwise, any attempt to such an update operation will result in an error.
+	// CreateOrUpdate updates an existing dataset matching codeName, or creates one if none exists.
+	// Adding new fields is always allowed; removing fields or changing field types requires an empty dataset.
+	//
+	// Parameters:
+	//   - kind: Schema kind (KindTemporal or KindSpatiotemporal).
+	//   - codeName: Machine-readable dataset code name used to look up an existing dataset and form its slug.
+	//   - name: Human-readable display name.
+	//   - fields: Complete list of custom schema fields appended after the fixed fields.
 	//
 	// Documentation: https://docs.tilebox.com/datasets/concepts/datasets#creating-a-dataset
 	CreateOrUpdate(ctx context.Context, kind DatasetKind, codeName string, name string, fields []Field, options ...DatasetOption) (*Dataset, error)
 
-	// Get returns a dataset by its full slug, e.g. "open_data.copernicus.sentinel1_sar".
+	// Get returns the dataset identified by slug.
+	//
+	// Parameters:
+	//   - slug: Full dataset slug, such as "open_data.copernicus.sentinel1_sar".
 	Get(ctx context.Context, slug string) (*Dataset, error)
 
-	// List returns a list of all available datasets.
+	// List returns every dataset accessible to the authenticated credential.
 	List(ctx context.Context) ([]*Dataset, error)
 }
 

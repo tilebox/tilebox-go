@@ -74,6 +74,7 @@ func (o releaseIDOption) ApplyUndeployOption(options *UndeployOptions) {
 }
 
 // WithReleaseID restricts undeployment to the given release instead of all releases.
+// The ID must be nonzero.
 func WithReleaseID(releaseID uuid.UUID) UndeployOption {
 	return releaseIDOption{releaseID: releaseID}
 }

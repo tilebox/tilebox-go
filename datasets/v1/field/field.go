@@ -12,7 +12,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// String returns a new Field with type string.
+// String creates a UTF-8 string field descriptor.
 func String(name string) *Descriptor {
 	return &Descriptor{
 		name: name,
@@ -22,7 +22,7 @@ func String(name string) *Descriptor {
 	}
 }
 
-// Bytes returns a new Field with type bytes.
+// Bytes creates a raw byte-slice field descriptor.
 func Bytes(name string) *Descriptor {
 	return &Descriptor{
 		name: name,
@@ -32,7 +32,7 @@ func Bytes(name string) *Descriptor {
 	}
 }
 
-// Bool returns a new Field with type bool.
+// Bool creates a boolean field descriptor.
 func Bool(name string) *Descriptor {
 	return &Descriptor{
 		name: name,
@@ -42,7 +42,7 @@ func Bool(name string) *Descriptor {
 	}
 }
 
-// Int32 returns a new Field with type int32.
+// Int32 creates a 32-bit signed integer field descriptor.
 func Int32(name string) *Descriptor {
 	return &Descriptor{
 		name: name,
@@ -52,7 +52,7 @@ func Int32(name string) *Descriptor {
 	}
 }
 
-// Int64 returns a new Field with type int64.
+// Int64 creates a 64-bit signed integer field descriptor.
 func Int64(name string) *Descriptor {
 	return &Descriptor{
 		name: name,
@@ -62,7 +62,7 @@ func Int64(name string) *Descriptor {
 	}
 }
 
-// Uint64 returns a new Field with type uint64.
+// Uint64 creates a 64-bit unsigned integer field descriptor.
 func Uint64(name string) *Descriptor {
 	return &Descriptor{
 		name: name,
@@ -72,7 +72,7 @@ func Uint64(name string) *Descriptor {
 	}
 }
 
-// Float64 returns a new Field with type float64.
+// Float64 creates a 64-bit floating-point (protobuf double) field descriptor.
 func Float64(name string) *Descriptor {
 	return &Descriptor{
 		name: name,
@@ -82,7 +82,7 @@ func Float64(name string) *Descriptor {
 	}
 }
 
-// Duration returns a new Field with type duration.
+// Duration creates a google.protobuf.Duration field descriptor.
 func Duration(name string) *Descriptor {
 	return &Descriptor{
 		name: name,
@@ -93,7 +93,7 @@ func Duration(name string) *Descriptor {
 	}
 }
 
-// Timestamp returns a new Field with type timestamp.
+// Timestamp creates a google.protobuf.Timestamp field descriptor.
 func Timestamp(name string) *Descriptor {
 	return &Descriptor{
 		name: name,
@@ -104,7 +104,7 @@ func Timestamp(name string) *Descriptor {
 	}
 }
 
-// UUID returns a new Field with type UUID.
+// UUID creates a datasets.v1.UUID field descriptor.
 func UUID(name string) *Descriptor {
 	return &Descriptor{
 		name: name,
@@ -115,7 +115,7 @@ func UUID(name string) *Descriptor {
 	}
 }
 
-// Geometry returns a new Field with type Geometry.
+// Geometry creates a datasets.v1.Geometry field descriptor.
 func Geometry(name string) *Descriptor {
 	return &Descriptor{
 		name: name,
@@ -126,8 +126,8 @@ func Geometry(name string) *Descriptor {
 	}
 }
 
-// Message returns a new Field with the type of the provided protobuf message.
-// The server only accepts a specific set of well-known message types.
+// Message creates a field descriptor using the protobuf type of message.
+// The server accepts only supported well-known message types.
 func Message(name string, message proto.Message) *Descriptor {
 	return &Descriptor{
 		name: name,
@@ -138,8 +138,8 @@ func Message(name string, message proto.Message) *Descriptor {
 	}
 }
 
-// ProtoEnum returns a new Field with the type of the provided protobuf enum value.
-// The server only accepts a specific set of well-known enum types.
+// ProtoEnum creates a field descriptor using the protobuf type of enum.
+// The server accepts only supported well-known enum types.
 func ProtoEnum(name string, enum protoreflect.Enum) *Descriptor {
 	typeName := fmt.Sprintf(".%s", enum.Type().Descriptor().FullName())
 	return &Descriptor{
@@ -151,11 +151,10 @@ func ProtoEnum(name string, enum protoreflect.Enum) *Descriptor {
 	}
 }
 
-// Enum returns a new enum field with the given public string values.
-// Supply 1–100 nonempty, unique values. The server assigns protobuf names and numbers.
-// The server permits only append-only vocabulary updates on non-empty datasets;
-// empty datasets may replace or reorder the vocabulary.
-// Repeated custom enums can be queryable; filter them with ContainsAll or ContainsAny.
+// Enum creates a custom enum field descriptor with the given public string values.
+// Supply 1 to 100 nonempty, unique values; the server assigns protobuf names and numbers.
+// Non-empty datasets permit only append-only vocabulary updates, while empty datasets may replace or reorder values.
+// Repeated custom enums can be marked Queryable and filtered with ContainsAll or ContainsAny.
 func Enum(name string, values ...string) *Descriptor {
 	return &Descriptor{
 		name:       name,
@@ -196,13 +195,13 @@ type Descriptor struct {
 	enumValues        []string
 }
 
-// Description can be used to provide more context and details about the data. Optional.
+// Description sets the human-readable documentation shown for this field in the dataset schema.
 func (d *Descriptor) Description(description string) *Descriptor {
 	d.description = description
 	return d
 }
 
-// ExampleValue can be used to provide an example value for documentation purposes. Optional.
+// ExampleValue sets a sample value shown for this field in the dataset schema.
 func (d *Descriptor) ExampleValue(exampleValue string) *Descriptor {
 	d.exampleValue = exampleValue
 	return d
@@ -229,13 +228,13 @@ func (d *Descriptor) JSONSchemaRef(jsonSchemaRef string) *Descriptor {
 	return d
 }
 
-// Roles sets the semantic display roles fulfilled by this field. Optional.
+// Roles assigns semantic display roles (such as RolePrimaryTitle) to this field, replacing any previously set roles.
 func (d *Descriptor) Roles(roles ...FieldRole) *Descriptor {
 	d.roles = slices.Clone(roles)
 	return d
 }
 
-// Repeated indicates that this field is an array. Defaults to false.
+// Repeated marks this field as a repeated (array) protobuf field instead of an optional scalar.
 func (d *Descriptor) Repeated() *Descriptor {
 	d.repeated = true
 	return d

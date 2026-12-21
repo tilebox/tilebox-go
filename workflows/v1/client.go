@@ -60,17 +60,23 @@ func NewClient(rpcClient *connect.Client, options ...ClientOption) *Client {
 	}
 }
 
-// NewTaskRunner creates a new TaskRunner.
+// NewTaskRunner creates a TaskRunner bound to a cluster, verifying the cluster exists on the server.
+// Metrics use the global OpenTelemetry meter provider unless disabled.
 //
 // Options:
-//   - runner.WithClusterSlug: sets the cluster for which to listen tasks to. Default to the default cluster.
-//   - runner.WithRunnerLogger: sets the logger to use for the task runner. Defaults to slog.Default().
-//   - runner.WithDisableMetrics: disables OpenTelemetry metrics for the task runner.
+//   - runner.WithClusterSlug: selects the cluster to poll; defaults to the default cluster.
+//   - runner.WithRunnerLogger: sets the logger used by the runner; defaults to slog.Default().
+//   - runner.WithDisableMetrics: disables OpenTelemetry metrics for the runner.
 func (c *Client) NewTaskRunner(ctx context.Context, options ...runner.Option) (*TaskRunner, error) {
 	return newTaskRunner(ctx, c.taskService, c.Clusters, c.tracer, options...)
 }
 
-// NewPollingTaskRunner creates a polling task runner for a resolved cluster and custom task executor.
+// NewPollingTaskRunner creates a PollingTaskRunner for a resolved cluster and custom TaskExecutor.
+//
+// Parameters:
+//   - cluster: Resolved cluster with a non-empty Slug.
+//   - executor: TaskExecutor responsible for reporting task capabilities and running claimed tasks.
+//   - logger: Logger for runner events; nil defaults to slog.Default().
 func (c *Client) NewPollingTaskRunner(cluster *Cluster, executor TaskExecutor, logger *slog.Logger) (*PollingTaskRunner, error) {
 	if cluster == nil {
 		return nil, errors.New("cluster is required")

@@ -33,7 +33,9 @@ type DatapointDescriptor struct {
 	enumValues        map[protoreflect.FieldNumber]map[protoreflect.EnumNumber]string
 }
 
-// NewDatapointDescriptor creates a reusable datapoint descriptor from a loaded dataset.
+// NewDatapointDescriptor resolves a dataset's protobuf schema into a reusable descriptor for dynamic decoding and custom enum lookup.
+//
+// Returns: The resolved descriptor, or an error if dataset has no protobuf descriptor or has invalid custom enum annotations.
 func NewDatapointDescriptor(dataset *Dataset) (*DatapointDescriptor, error) {
 	if dataset == nil || dataset.Type == nil || dataset.Type.GetDescriptorSet() == nil || len(dataset.Type.GetDescriptorSet().GetFile()) == 0 {
 		return nil, errors.New("dataset does not include a protobuf descriptor")
@@ -71,8 +73,12 @@ func NewDatapointDescriptor(dataset *Dataset) (*DatapointDescriptor, error) {
 }
 
 // EnumNumber resolves a custom enum's public value to its protobuf number for ingestion.
-// Field names are protobuf field names. Matching is case-sensitive; generated symbols
-// and the reserved zero member are not public values. Repeated enum fields use the same lookup.
+// Matching is case-sensitive; generated symbols and the reserved zero member are not public values.
+// Repeated enum fields use the same lookup.
+//
+// Parameters:
+//   - fieldName: Protobuf field name on the datapoint message.
+//   - value: Case-sensitive public enum string value.
 func (d *DatapointDescriptor) EnumNumber(fieldName, value string) (protoreflect.EnumNumber, error) {
 	if d == nil || d.MessageDescriptor == nil {
 		return 0, errors.New("datapoint descriptor is required")
@@ -131,31 +137,40 @@ func customEnumValues(message protoreflect.MessageDescriptor, annotations []*dat
 	return result, nil
 }
 
-// DatapointDecoder decodes raw protobuf datapoints into JSON-like maps.
+// DatapointDecoder decodes raw protobuf datapoints into JSON-like maps keyed by protobuf field name.
 //
-// The options mirror protojson.UnmarshalOptions.
+// Its fields mirror proto.UnmarshalOptions.
 type DatapointDecoder struct {
-	// If AllowPartial is set, input for messages that will result in missing required fields will not return an error.
+	// AllowPartial permits messages with missing required fields without returning an error.
 	AllowPartial bool
-	// If DiscardUnknown is set, unknown fields are ignored.
+	// DiscardUnknown ignores unrecognized protobuf fields during decoding.
 	DiscardUnknown bool
-	// Resolver is used for looking up message and extension types. If nil, the resolver from the DatapointDescriptor is used.
+	// Resolver looks up message and extension types. When nil, the resolver from the DatapointDescriptor is used.
 	Resolver interface {
 		protoregistry.MessageTypeResolver
 		protoregistry.ExtensionTypeResolver
 	}
-	// RecursionLimit limits how deeply messages may be nested. If zero, a default limit is applied.
+	// RecursionLimit caps message nesting depth. Zero applies the protobuf default limit.
 	RecursionLimit int
 }
 
-// UnmarshalDatapoint decodes raw protobuf datapoint bytes into a JSON-like map.
-// Custom enums become their public string values. Missing fields are omitted;
-// custom enum numbers without a public value, including zero, return an error.
+// UnmarshalDatapoint decodes raw protobuf datapoint bytes into a map using default DatapointDecoder options.
+// See DatapointDecoder.Unmarshal for field conversions and custom enum error behavior.
+//
+// Parameters:
+//   - descriptor: Resolved descriptor from NewDatapointDescriptor.
+//   - data: Raw protobuf-encoded datapoint bytes.
 func UnmarshalDatapoint(descriptor *DatapointDescriptor, data []byte) (map[string]any, error) {
 	return DatapointDecoder{}.Unmarshal(descriptor, data)
 }
 
-// Unmarshal decodes raw protobuf datapoint bytes into a JSON-like map.
+// Unmarshal decodes raw protobuf datapoint bytes into a map keyed by protobuf field name.
+// Timestamps become time.Time, durations become time.Duration, UUIDs become uuid.UUID, geometries become orb.Geometry, and custom enums become their public string values.
+// Missing fields are omitted; custom enum numbers without a public value, including zero, return an error.
+//
+// Parameters:
+//   - descriptor: Resolved descriptor from NewDatapointDescriptor.
+//   - data: Raw protobuf-encoded datapoint bytes.
 func (d DatapointDecoder) Unmarshal(descriptor *DatapointDescriptor, data []byte) (map[string]any, error) {
 	if descriptor == nil || descriptor.MessageDescriptor == nil {
 		return nil, errors.New("datapoint descriptor is required")
