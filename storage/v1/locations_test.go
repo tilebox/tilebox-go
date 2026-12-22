@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
@@ -18,6 +19,7 @@ import (
 	"github.com/tilebox/tilebox-go/protogen/workflows/v1/workflowsv1connect"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/emptypb"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 func TestStorageLocationReferences(t *testing.T) {
@@ -62,6 +64,40 @@ func TestStorageLocationReferences(t *testing.T) {
 				Local: workflowsv1.LocalReference_builder{Path: "/data/incoming"}.Build(),
 			}.Build(),
 		},
+		{
+			name: "tilebox-hosted",
+			reference: &TileboxHostedBucketReference{
+				Bucket: "tbx-hosted-123",
+				Region: StorageRegionEUCentral,
+				LifecycleRules: []LifecycleRule{
+					{Prefix: "cache/", ExpirationDays: 7},
+					{Prefix: "", ExpirationDays: 365},
+				},
+			},
+			wire: workflowsv1.StorageLocationReference_builder{
+				Type: workflowsv1.StorageType_STORAGE_TYPE_TILEBOX_HOSTED,
+				TileboxHostedBucket: workflowsv1.TileboxHostedBucketReference_builder{
+					Bucket: "tbx-hosted-123",
+					Region: workflowsv1.TileboxHostedStorageRegion_TILEBOX_HOSTED_STORAGE_REGION_EU_CENTRAL,
+					LifecycleRules: workflowsv1.TileboxHostedLifecycleRules_builder{
+						Rules: []*workflowsv1.TileboxHostedLifecycleRule{
+							workflowsv1.TileboxHostedLifecycleRule_builder{Prefix: "cache/", ExpirationDays: 7}.Build(),
+							workflowsv1.TileboxHostedLifecycleRule_builder{Prefix: "", ExpirationDays: 365}.Build(),
+						},
+					}.Build(),
+				}.Build(),
+			}.Build(),
+		},
+		{
+			name:      "tilebox-hosted minimal",
+			reference: &TileboxHostedBucketReference{Region: StorageRegionAPNortheast},
+			wire: workflowsv1.StorageLocationReference_builder{
+				Type: workflowsv1.StorageType_STORAGE_TYPE_TILEBOX_HOSTED,
+				TileboxHostedBucket: workflowsv1.TileboxHostedBucketReference_builder{
+					Region: workflowsv1.TileboxHostedStorageRegion_TILEBOX_HOSTED_STORAGE_REGION_AP_NORTHEAST,
+				}.Build(),
+			}.Build(),
+		},
 		{name: "nil"},
 	}
 	for _, tt := range tests {
@@ -70,6 +106,36 @@ func TestStorageLocationReferences(t *testing.T) {
 			assert.Equal(t, tt.reference, protoToStorageLocationReference(tt.wire))
 		})
 	}
+	// Clearing lifecycle rules uses a non-nil empty slice to emit an explicit empty message;
+	// nil omits lifecycle_rules so updates preserve existing rules.
+	clearWire := referenceToProto(&TileboxHostedBucketReference{Region: StorageRegionUSEast, LifecycleRules: []LifecycleRule{}})
+	require.True(t, clearWire.GetTileboxHostedBucket().HasLifecycleRules())
+	assert.Empty(t, clearWire.GetTileboxHostedBucket().GetLifecycleRules().GetRules())
+	keepWire := referenceToProto(&TileboxHostedBucketReference{Region: StorageRegionUSEast})
+	assert.False(t, keepWire.GetTileboxHostedBucket().HasLifecycleRules())
+
+	// All storage regions round-trip cleanly.
+	for _, region := range []StorageRegion{
+		StorageRegionUnspecified, StorageRegionEUCentral, StorageRegionUSEast,
+		StorageRegionUSWest, StorageRegionAPSoutheast, StorageRegionAPNortheast,
+	} {
+		assert.Equal(t, region, protoToStorageRegion(storageRegionToProto(region)))
+	}
+	assert.Equal(t, StorageRegionUnspecified, protoToStorageRegion(workflowsv1.TileboxHostedStorageRegion(99)))
+
+	// Stats conversion on LocationFromProto.
+	syncedAt := time.Date(2026, 12, 18, 10, 0, 0, 0, time.UTC)
+	withStats := LocationFromProto(workflowsv1.StorageLocation_builder{
+		Slug: "default",
+		Name: "Default",
+		Stats: workflowsv1.StorageLocationStats_builder{
+			SizeBytes:   4096,
+			ObjectCount: 12,
+			SyncedAt:    timestamppb.New(syncedAt),
+		}.Build(),
+	}.Build())
+	assert.Equal(t, &LocationStats{SizeBytes: 4096, ObjectCount: 12, SyncedAt: &syncedAt}, withStats.Stats)
+
 	assert.Nil(t, protoToStorageLocationReference(workflowsv1.StorageLocationReference_builder{Type: workflowsv1.StorageType(99)}.Build()))
 	assert.Nil(t, LocationFromProto(nil))
 	assert.Nil(t, LocationFromProto(&workflowsv1.StorageLocation{}).Reference)
@@ -103,7 +169,7 @@ func TestStorageLocationClientRPCs(t *testing.T) {
 			}, want: location,
 		},
 		{
-			method: "CreateStorageLocation", request: workflowsv1.CreateStorageLocationRequest_builder{Name: "Input", Slug: proto.String(slug), Reference: returnedReference}.Build(), response: wireLocation,
+			method: "CreateStorageLocation", request: workflowsv1.CreateStorageLocationRequest_builder{Name: "Input", Slug: new(slug), Reference: returnedReference}.Build(), response: wireLocation,
 			call: func(c *Client) (any, error) {
 				return c.Create(t.Context(), LocationSpec{Name: "Input", Reference: location.Reference, Slug: new(slug), DefaultPrefix: "imagery/tiles/"})
 			}, want: location,
@@ -113,7 +179,7 @@ func TestStorageLocationClientRPCs(t *testing.T) {
 			call: func(c *Client) (any, error) { return c.GetByID(t.Context(), locationID) }, want: location,
 		},
 		{
-			method: "GetStorageLocation", request: workflowsv1.GetStorageLocationRequest_builder{Slug: proto.String(slug)}.Build(), response: wireLocation,
+			method: "GetStorageLocation", request: workflowsv1.GetStorageLocationRequest_builder{Slug: new(slug)}.Build(), response: wireLocation,
 			call: func(c *Client) (any, error) { return c.Get(t.Context(), slug) }, want: location,
 		},
 		{

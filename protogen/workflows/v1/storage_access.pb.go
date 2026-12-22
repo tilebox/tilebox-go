@@ -2010,7 +2010,8 @@ type CreateStorageAccessSessionRequest_builder struct {
 	Id *v1.ID
 	// The slug of the storage location to create an access session for.
 	Slug *string
-	// Omit to use the configured delegated permissions. Explicit read-write requires allow_write.
+	// Omit to use the configured delegated permissions (read-write for Tilebox-hosted buckets).
+	// Explicit read-write requires allow_write on delegated locations.
 	// Static keys, client-managed credentials, anonymous access, and local paths retain their existing permissions.
 	Access StorageAccessPermission
 }
@@ -2333,7 +2334,7 @@ const file_workflows_v1_storage_access_proto_rawDesc = "" +
 	"\x04slug\x18\x02 \x01(\tB\x1f\xbaH\x17r\x15\x10\x01\x18d2\x0f^[A-Za-z0-9-]*$\xaa\x01\x02\b\x01R\x04slug\x12G\n" +
 	"\x06access\x18\x03 \x01(\x0e2%.workflows.v1.StorageAccessPermissionB\b\xbaH\x05\x82\x01\x02\x10\x01R\x06access:\x11\xbaH\x0e\"\f\n" +
 	"\x04slug\n" +
-	"\x02id\x10\x01\"\xa0\x05\n" +
+	"\x02id\x10\x01\"\x98\x06\n" +
 	"\x14StorageAccessSession\x12F\n" +
 	"\x13storage_location_id\x18\x01 \x01(\v2\x0e.tilebox.v1.IDB\x06\xbaH\x03\xc8\x01\x01R\x11storageLocationId\x129\n" +
 	"\n" +
@@ -2341,8 +2342,8 @@ const file_workflows_v1_storage_access_proto_rawDesc = "" +
 	"\x02s3\x18\x03 \x01(\v2!.workflows.v1.StorageS3ConnectionR\x02s3\x124\n" +
 	"\x03gcs\x18\x04 \x01(\v2\".workflows.v1.StorageGCSConnectionR\x03gcs\x12:\n" +
 	"\x05azure\x18\x05 \x01(\v2$.workflows.v1.StorageAzureConnectionR\x05azure\x12:\n" +
-	"\x05local\x18\x06 \x01(\v2$.workflows.v1.StorageLocalConnectionR\x05local:\xa3\x02\xbaH\x9f\x02\x1a\x81\x02\n" +
-	"\x1dstorage_access_session.expiry\x121Only temporary credentials require an expiration.\x1a\xac\x01has(this.expires_at) == ((has(this.s3) && this.s3.session_token != '') || (has(this.gcs) && this.gcs.access_token != '') || (has(this.azure) && this.azure.sas_token != ''))\"\x19\n" +
+	"\x05local\x18\x06 \x01(\v2$.workflows.v1.StorageLocalConnectionR\x05local:\x9b\x03\xbaH\x97\x03\x1a\xf9\x02\n" +
+	"\x1dstorage_access_session.expiry\x12^Temporary credentials require an expiration, and only Tilebox-managed credentials may set one.\x1a\xf7\x01((has(this.s3) && this.s3.session_token != '') || (has(this.gcs) && this.gcs.access_token != '') || (has(this.azure) && this.azure.sas_token != '')) ? has(this.expires_at) : (!has(this.expires_at) || (has(this.s3) && this.s3.credential_mode == 3))\"\x19\n" +
 	"\x02s3\n" +
 	"\x03gcs\n" +
 	"\x05azure\n" +

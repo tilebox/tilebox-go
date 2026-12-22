@@ -189,7 +189,7 @@ func openAzure(ctx context.Context, conn storage.StorageAzureConnection, session
 	if err != nil {
 		return nil, errors.New("invalid Azure endpoint")
 	}
-	containerURL := origin.JoinPath(conn.Container).String()
+	containerURL := origin.JoinPath(conn.Container).String() //nolint:gosec // Container is validated by bucketName in targetOf (no path separators).
 	transport := originTransport{origin: origin, base: http.DefaultTransport}
 	var opts container.ClientOptions
 	var client *container.Client

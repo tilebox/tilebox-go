@@ -3,11 +3,20 @@ package storage
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	tileboxv1 "github.com/tilebox/tilebox-go/protogen/tilebox/v1"
 	workflowsv1 "github.com/tilebox/tilebox-go/protogen/workflows/v1"
 )
+
+// LocationStats contains periodically synced usage statistics for a storage location.
+type LocationStats struct {
+	SizeBytes   int64
+	ObjectCount int64
+	// SyncedAt is when these statistics were last synced from the storage provider, or nil when unavailable.
+	SyncedAt *time.Time
+}
 
 // Location identifies a bucket, container, or directory whose objects can trigger automations.
 type Location struct {
@@ -18,19 +27,60 @@ type Location struct {
 	// DefaultPrefix is the starting folder for browsing. An empty string means the root.
 	// It does not limit access or change object keys.
 	DefaultPrefix string
+	// Stats contains periodically synced usage statistics for Tilebox-hosted buckets; nil before the first sync or for BYOB and local locations.
+	Stats *LocationStats
 }
 
 // LocationReference identifies one provider. Assign a concrete reference such as
-// *AWSS3BucketReference or *LocalReference; the SDK derives the wire type.
+// *TileboxHostedBucketReference, *AWSS3BucketReference, or *LocalReference; the SDK derives the wire type.
 type LocationReference interface{ locationReference() }
 
-func (*AWSS3BucketReference) locationReference()        {}
-func (*GCSBucketReference) locationReference()          {}
-func (*AzureBlobReference) locationReference()          {}
-func (*LocalReference) locationReference()              {}
-func (*S3CompatibleBucketReference) locationReference() {}
-func (*R2BucketReference) locationReference()           {}
-func (*TigrisBucketReference) locationReference()       {}
+func (*AWSS3BucketReference) locationReference()         {}
+func (*GCSBucketReference) locationReference()           {}
+func (*AzureBlobReference) locationReference()           {}
+func (*LocalReference) locationReference()               {}
+func (*S3CompatibleBucketReference) locationReference()  {}
+func (*R2BucketReference) locationReference()            {}
+func (*TigrisBucketReference) locationReference()        {}
+func (*TileboxHostedBucketReference) locationReference() {}
+
+// StorageRegion identifies the geographic region where a Tilebox-hosted bucket stores object data.
+type StorageRegion string
+
+const (
+	// StorageRegionUnspecified lets the server select the default region (eu-central).
+	StorageRegionUnspecified StorageRegion = ""
+	// StorageRegionEUCentral stores object data in Europe (Frankfurt).
+	StorageRegionEUCentral StorageRegion = "eu-central"
+	// StorageRegionUSEast stores object data in US East (Virginia).
+	StorageRegionUSEast StorageRegion = "us-east"
+	// StorageRegionUSWest stores object data in US West (San Jose).
+	StorageRegionUSWest StorageRegion = "us-west"
+	// StorageRegionAPSoutheast stores object data in Asia Pacific (Singapore).
+	StorageRegionAPSoutheast StorageRegion = "ap-southeast"
+	// StorageRegionAPNortheast stores object data in Asia Pacific (Tokyo).
+	StorageRegionAPNortheast StorageRegion = "ap-northeast"
+)
+
+// LifecycleRule automatically deletes matching objects after a retention period.
+type LifecycleRule struct {
+	// Prefix is a literal key prefix to match (for example "cache/" or "tmp/"). Empty matches all objects in the bucket.
+	Prefix string
+	// ExpirationDays permanently deletes matching objects this many days after creation (1 to 36500).
+	ExpirationDays int32
+}
+
+// TileboxHostedBucketReference identifies a Tilebox-hosted object storage bucket.
+// Tilebox provisions the bucket and manages credentials and notifications automatically.
+type TileboxHostedBucketReference struct {
+	// Bucket is the server-assigned bucket name. Omit on create; immutable once provisioned.
+	Bucket string
+	// Region selects where object data is stored. Empty defaults to StorageRegionEUCentral on create and cannot change afterwards.
+	Region StorageRegion
+	// LifecycleRules configures automatic object expiration (up to 10 rules with distinct prefixes).
+	// On update, nil leaves saved rules unchanged and a non-nil empty slice clears all rules.
+	LifecycleRules []LifecycleRule
+}
 
 // AWSS3BucketReference identifies an S3 bucket and its region.
 type AWSS3BucketReference struct {
@@ -108,7 +158,7 @@ func (s LocationSpec) toProto() *workflowsv1.CreateStorageLocationRequest {
 	}.Build()
 }
 
-// Create registers an existing bucket, container, or directory; it does not create cloud resources.
+// Create registers an existing bucket, container, or directory, or provisions a Tilebox-hosted bucket.
 func (c *Client) Create(ctx context.Context, spec LocationSpec) (*Location, error) {
 	response, err := c.service.CreateStorageLocation(ctx, spec.toProto())
 	if err != nil {
@@ -117,7 +167,7 @@ func (c *Client) Create(ctx context.Context, spec LocationSpec) (*Location, erro
 	return LocationFromProto(response), nil
 }
 
-// Get returns a storage location by slug.
+// Get returns a storage location by slug. Referencing "default" provisions the organization's default Tilebox-hosted bucket on demand.
 func (c *Client) Get(ctx context.Context, slug string) (*Location, error) {
 	return c.get(ctx, workflowsv1.GetStorageLocationRequest_builder{Slug: &slug}.Build())
 }
@@ -145,12 +195,12 @@ type UpdateLocationParams struct {
 	Name *string
 	// DefaultPrefix requires Reference when set. Nil keeps the saved folder; an empty string clears it.
 	DefaultPrefix *string
-	// Supply the complete reference to change access. Omitting access on a supplied
-	// reference removes stored credentials; already issued credentials may remain valid.
+	// Supply the complete reference to change access or hosted lifecycle rules. For BYOB locations,
+	// omitting access on a supplied reference removes stored credentials; already issued credentials may remain valid.
 	Reference LocationReference
 }
 
-// Update changes a storage location's display name, browsing prefix, or access settings.
+// Update changes a storage location's display name, browsing prefix, lifecycle rules, or access settings.
 // Provider coordinates are immutable. Setting params.DefaultPrefix requires supplying a complete params.Reference.
 func (c *Client) Update(ctx context.Context, slug string, params UpdateLocationParams) (*Location, error) {
 	ref := referenceToProto(params.Reference)
@@ -169,7 +219,9 @@ func (c *Client) Update(ctx context.Context, slug string, params UpdateLocationP
 	return LocationFromProto(response), nil
 }
 
-// Delete removes the location and its subscriptions without deleting cloud resources.
+// Delete removes the location and its subscriptions from Tilebox.
+// Customer-owned cloud resources and local directories are never deleted; Tilebox-hosted buckets and their contents are permanently deleted.
+// The reserved "default" hosted location cannot be deleted.
 func (c *Client) Delete(ctx context.Context, slug string) error {
 	return c.service.DeleteStorageLocation(ctx, slug)
 }
@@ -187,10 +239,21 @@ func LocationFromProto(location *workflowsv1.StorageLocation) *Location {
 	if location == nil {
 		return nil
 	}
+	var stats *LocationStats
+	if s := location.GetStats(); s != nil {
+		stats = &LocationStats{
+			SizeBytes:   s.GetSizeBytes(),
+			ObjectCount: s.GetObjectCount(),
+		}
+		if syncedAt := s.GetSyncedAt(); syncedAt != nil {
+			stats.SyncedAt = new(syncedAt.AsTime())
+		}
+	}
 	return &Location{
 		ID: location.GetId().AsUUID(), Slug: location.GetSlug(), Name: location.GetName(),
 		Reference:     protoToStorageLocationReference(location.GetReference()),
 		DefaultPrefix: location.GetReference().GetDefaultPrefix(),
+		Stats:         stats,
 	}
 }
 
@@ -212,6 +275,20 @@ func protoToStorageLocationReference(reference *workflowsv1.StorageLocationRefer
 	}
 	if b := reference.GetTigrisBucket(); b != nil && reference.GetType() == workflowsv1.StorageType_STORAGE_TYPE_TIGRIS {
 		return &TigrisBucketReference{Bucket: b.GetBucket(), Access: protoToTigrisStorageAccess(b.GetAccess())}
+	}
+	if b := reference.GetTileboxHostedBucket(); b != nil && reference.GetType() == workflowsv1.StorageType_STORAGE_TYPE_TILEBOX_HOSTED {
+		var rules []LifecycleRule
+		if wireRules := b.GetLifecycleRules().GetRules(); len(wireRules) > 0 {
+			rules = make([]LifecycleRule, len(wireRules))
+			for i, r := range wireRules {
+				rules[i] = LifecycleRule{Prefix: r.GetPrefix(), ExpirationDays: r.GetExpirationDays()}
+			}
+		}
+		return &TileboxHostedBucketReference{
+			Bucket:         b.GetBucket(),
+			Region:         protoToStorageRegion(b.GetRegion()),
+			LifecycleRules: rules,
+		}
 	}
 	if local := reference.GetLocal(); local != nil && reference.GetType() == workflowsv1.StorageType_STORAGE_TYPE_LOCAL {
 		return &LocalReference{Path: local.GetPath()}
@@ -258,6 +335,26 @@ func referenceToProto(ref LocationReference) *workflowsv1.StorageLocationReferen
 		}
 		result.Type = workflowsv1.StorageType_STORAGE_TYPE_TIGRIS
 		result.TigrisBucket = workflowsv1.TigrisBucketReference_builder{Bucket: b.Bucket, Access: tigrisAccessToProto(b.Access)}.Build()
+	case *TileboxHostedBucketReference:
+		if b == nil {
+			return nil
+		}
+		result.Type = workflowsv1.StorageType_STORAGE_TYPE_TILEBOX_HOSTED
+		hosted := workflowsv1.TileboxHostedBucketReference_builder{
+			Bucket: b.Bucket,
+			Region: storageRegionToProto(b.Region),
+		}
+		if b.LifecycleRules != nil {
+			wireRules := make([]*workflowsv1.TileboxHostedLifecycleRule, len(b.LifecycleRules))
+			for i, r := range b.LifecycleRules {
+				wireRules[i] = workflowsv1.TileboxHostedLifecycleRule_builder{
+					Prefix:         r.Prefix,
+					ExpirationDays: r.ExpirationDays,
+				}.Build()
+			}
+			hosted.LifecycleRules = workflowsv1.TileboxHostedLifecycleRules_builder{Rules: wireRules}.Build()
+		}
+		result.TileboxHostedBucket = hosted.Build()
 	case *LocalReference:
 		if b == nil {
 			return nil
@@ -268,4 +365,42 @@ func referenceToProto(ref LocationReference) *workflowsv1.StorageLocationReferen
 		return nil
 	}
 	return result.Build()
+}
+
+func protoToStorageRegion(region workflowsv1.TileboxHostedStorageRegion) StorageRegion {
+	switch region {
+	case workflowsv1.TileboxHostedStorageRegion_TILEBOX_HOSTED_STORAGE_REGION_UNSPECIFIED:
+		return StorageRegionUnspecified
+	case workflowsv1.TileboxHostedStorageRegion_TILEBOX_HOSTED_STORAGE_REGION_EU_CENTRAL:
+		return StorageRegionEUCentral
+	case workflowsv1.TileboxHostedStorageRegion_TILEBOX_HOSTED_STORAGE_REGION_US_EAST:
+		return StorageRegionUSEast
+	case workflowsv1.TileboxHostedStorageRegion_TILEBOX_HOSTED_STORAGE_REGION_US_WEST:
+		return StorageRegionUSWest
+	case workflowsv1.TileboxHostedStorageRegion_TILEBOX_HOSTED_STORAGE_REGION_AP_SOUTHEAST:
+		return StorageRegionAPSoutheast
+	case workflowsv1.TileboxHostedStorageRegion_TILEBOX_HOSTED_STORAGE_REGION_AP_NORTHEAST:
+		return StorageRegionAPNortheast
+	default:
+		return StorageRegionUnspecified
+	}
+}
+
+func storageRegionToProto(region StorageRegion) workflowsv1.TileboxHostedStorageRegion {
+	switch region {
+	case StorageRegionUnspecified:
+		return workflowsv1.TileboxHostedStorageRegion_TILEBOX_HOSTED_STORAGE_REGION_UNSPECIFIED
+	case StorageRegionEUCentral:
+		return workflowsv1.TileboxHostedStorageRegion_TILEBOX_HOSTED_STORAGE_REGION_EU_CENTRAL
+	case StorageRegionUSEast:
+		return workflowsv1.TileboxHostedStorageRegion_TILEBOX_HOSTED_STORAGE_REGION_US_EAST
+	case StorageRegionUSWest:
+		return workflowsv1.TileboxHostedStorageRegion_TILEBOX_HOSTED_STORAGE_REGION_US_WEST
+	case StorageRegionAPSoutheast:
+		return workflowsv1.TileboxHostedStorageRegion_TILEBOX_HOSTED_STORAGE_REGION_AP_SOUTHEAST
+	case StorageRegionAPNortheast:
+		return workflowsv1.TileboxHostedStorageRegion_TILEBOX_HOSTED_STORAGE_REGION_AP_NORTHEAST
+	default:
+		return workflowsv1.TileboxHostedStorageRegion_TILEBOX_HOSTED_STORAGE_REGION_UNSPECIFIED
+	}
 }

@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-22
+
+### Added
+
+- `storage/v1`: Support Tilebox-hosted buckets (`TileboxHostedBucketReference`, `StorageRegion`, `LifecycleRule`, `LocationStats`, and `StorageSubscriptionTypeTileboxHosted`), report `AccessTestResult.CORS`, add `tbx://` URI helpers (`HasTBXScheme`, `ParseTBXURI`, `ParseTBXLocationURI`, `FormatTBXURI`), and add object URL/cleanup methods (`CreateObjectURL`, `CreateObjectURLByID`, `CreateObjectURLByURI`, `CreateUploadURLs`, `DeleteObjects`, `DeleteObjectsByPrefix`).
+- `storage/v1/bucket`: Add `OpenURI` to open root or prefix-scoped Go Cloud buckets from `tbx://<slug>[/<prefix>]` URIs.
+
+### Changed
+
+- `storage/v1/bucket`: Accept any semantically valid provider session, including expiring tokenless S3 sessions used by Tilebox-hosted buckets and static bearer/SAS tokens, while continuing to pin target coordinates across renewals.
+
 ## [0.21.0] - 2026-12-04
 
 ### Added
@@ -336,7 +347,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added support for Tilebox Observability, including logging and tracing helpers.
 - Added examples for using the library.
 
-[Unreleased]: https://github.com/tilebox/tilebox-go/compare/v0.21.0...HEAD
+[Unreleased]: https://github.com/tilebox/tilebox-go/compare/v0.22.0...HEAD
+[0.22.0]: https://github.com/tilebox/tilebox-go/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/tilebox/tilebox-go/compare/v0.20.1...v0.21.0
 [0.20.1]: https://github.com/tilebox/tilebox-go/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/tilebox/tilebox-go/compare/v0.19.0...v0.20.0

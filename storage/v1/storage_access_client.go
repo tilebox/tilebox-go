@@ -20,7 +20,45 @@ type AccessTestOptions struct {
 
 // AccessTestResult reports each check: nil means skipped, true passed, and false failed.
 type AccessTestResult struct {
-	List, Read, Write, Delete *bool
+	List, Read, Write, Delete, CORS *bool
+}
+
+// ObjectURLOptions configures a presigned read URL for an object.
+type ObjectURLOptions struct {
+	// Download requests Content-Disposition: attachment when supported by the provider so browsers download the object.
+	Download bool
+}
+
+// ObjectURL contains a short-lived read-only HTTPS GET URL for an object.
+type ObjectURL struct {
+	URL string
+	// ExpiresAt is the expiration time of a signed URL, or nil for unsigned anonymous URLs.
+	ExpiresAt *time.Time
+}
+
+// UploadObject describes an object to upload via a presigned HTTPS PUT URL.
+type UploadObject struct {
+	// ObjectKey is the bucket-relative key without empty, "." or ".." components.
+	ObjectKey string
+	// ContentLength is the exact byte size of the object to upload (0 to 5 GiB).
+	ContentLength int64
+	// ContentType is an optional MIME content type to sign into the upload request.
+	ContentType string
+}
+
+// UploadURL contains a presigned HTTPS PUT target and the HTTP headers the client must send.
+type UploadURL struct {
+	ObjectKey string
+	URL       string
+	ExpiresAt *time.Time
+	Headers   map[string]string
+}
+
+// DeleteObjectsResult reports how many objects were deleted in a single request.
+type DeleteObjectsResult struct {
+	DeletedCount int64
+	// HasMore is true when more objects still match the prefix; repeat the request to continue deleting.
+	HasMore bool
 }
 
 // ListObjectsOptions selects a page of objects by prefix. Use delimiter "/" to group nested keys.
@@ -126,6 +164,7 @@ func (c *Client) testAccess(ctx context.Context, request *workflowsv1.TestStorag
 	return &AccessTestResult{
 		List: proto.ValueOrNil(response.HasList(), response.GetList), Read: proto.ValueOrNil(response.HasRead(), response.GetRead),
 		Write: proto.ValueOrNil(response.HasWrite(), response.GetWrite), Delete: proto.ValueOrNil(response.HasDelete(), response.GetDelete),
+		CORS: proto.ValueOrNil(response.HasCors(), response.GetCors),
 	}, nil
 }
 
@@ -185,4 +224,106 @@ func (c *Client) createAccessSession(ctx context.Context, request *workflowsv1.C
 		session.Local = &StorageLocalConnection{Path: conn.GetPath()}
 	}
 	return session, nil
+}
+
+// CreateObjectURL returns a short-lived read-only HTTPS GET URL for an object in a location identified by slug.
+// Returns FailedPrecondition for absent or client-managed access, or local locations.
+func (c *Client) CreateObjectURL(ctx context.Context, slug, objectKey string, options ObjectURLOptions) (*ObjectURL, error) {
+	return c.createObjectURL(ctx, workflowsv1.CreateStorageObjectURLRequest_builder{
+		Slug: &slug, ObjectKey: objectKey, Download: options.Download,
+	}.Build())
+}
+
+// CreateObjectURLByID returns a short-lived read-only HTTPS GET URL for an object in a location identified by UUID.
+// It behaves identically to CreateObjectURL.
+func (c *Client) CreateObjectURLByID(ctx context.Context, id uuid.UUID, objectKey string, options ObjectURLOptions) (*ObjectURL, error) {
+	return c.createObjectURL(ctx, workflowsv1.CreateStorageObjectURLRequest_builder{
+		Id: tileboxv1.NewUUID(id), ObjectKey: objectKey, Download: options.Download,
+	}.Build())
+}
+
+// CreateObjectURLByURI returns a short-lived read-only HTTPS GET URL for an object addressed by a "tbx://<slug>/<path>" URI.
+// It validates and percent-decodes the URI with ParseTBXURI before calling CreateObjectURL.
+func (c *Client) CreateObjectURLByURI(ctx context.Context, uri string, options ObjectURLOptions) (*ObjectURL, error) {
+	slug, objectKey, err := ParseTBXURI(uri)
+	if err != nil {
+		return nil, err
+	}
+	return c.CreateObjectURL(ctx, slug, objectKey, options)
+}
+
+func (c *Client) createObjectURL(ctx context.Context, request *workflowsv1.CreateStorageObjectURLRequest) (*ObjectURL, error) {
+	response, err := c.service.CreateStorageObjectURL(ctx, request)
+	if err != nil {
+		return nil, err
+	}
+	result := &ObjectURL{URL: response.GetUrl()}
+	if expires := response.GetExpiresAt(); expires != nil {
+		result.ExpiresAt = new(expires.AsTime())
+	}
+	return result, nil
+}
+
+// CreateUploadURLs returns short-lived presigned HTTPS PUT URLs for uploading a batch of 1 to 200 objects (up to 5 GiB each).
+// Requires manage permission on the location and write-capable credentials.
+func (c *Client) CreateUploadURLs(ctx context.Context, slug string, objects []UploadObject) ([]UploadURL, error) {
+	wireObjects := make([]*workflowsv1.StorageUploadObject, len(objects))
+	for i, obj := range objects {
+		contentLength := obj.ContentLength
+		wireObjects[i] = workflowsv1.StorageUploadObject_builder{
+			ObjectKey:     obj.ObjectKey,
+			ContentLength: &contentLength,
+			ContentType:   obj.ContentType,
+		}.Build()
+	}
+	response, err := c.service.CreateStorageUploadURLs(ctx, workflowsv1.CreateStorageUploadURLsRequest_builder{
+		Slug:    slug,
+		Objects: wireObjects,
+	}.Build())
+	if err != nil {
+		return nil, err
+	}
+	uploads := make([]UploadURL, len(response.GetUploads()))
+	for i, u := range response.GetUploads() {
+		upload := UploadURL{
+			ObjectKey: u.GetObjectKey(),
+			URL:       u.GetUrl(),
+			Headers:   u.GetHeaders(),
+		}
+		if expires := u.GetExpiresAt(); expires != nil {
+			upload.ExpiresAt = new(expires.AsTime())
+		}
+		uploads[i] = upload
+	}
+	return uploads, nil
+}
+
+// DeleteObjects deletes 1 to 1000 exact bucket-relative object keys in a location.
+// Requires manage permission on the location and write-capable credentials.
+func (c *Client) DeleteObjects(ctx context.Context, slug string, objectKeys []string) (*DeleteObjectsResult, error) {
+	return c.deleteObjects(ctx, workflowsv1.DeleteStorageObjectsRequest_builder{
+		Slug:       slug,
+		ObjectKeys: objectKeys,
+	}.Build())
+}
+
+// DeleteObjectsByPrefix deletes objects under a non-empty folder prefix ending in "/".
+// Zero maxObjects uses the server default (1000); maximum is 10000. Repeat while DeleteObjectsResult.HasMore is true to delete all matching objects.
+func (c *Client) DeleteObjectsByPrefix(ctx context.Context, slug, prefix string, maxObjects int32) (*DeleteObjectsResult, error) {
+	return c.deleteObjects(ctx, workflowsv1.DeleteStorageObjectsRequest_builder{
+		Slug:       slug,
+		Prefix:     &prefix,
+		MaxObjects: maxObjects,
+	}.Build())
+}
+
+func (c *Client) deleteObjects(ctx context.Context, request *workflowsv1.DeleteStorageObjectsRequest) (*DeleteObjectsResult, error) {
+	response, err := c.service.DeleteStorageObjects(ctx, request)
+	if err != nil {
+		return nil, err
+	}
+	return &DeleteObjectsResult{
+		DeletedCount: response.GetDeletedCount(),
+		HasMore:      response.GetHasMore(),
+	}, nil
 }

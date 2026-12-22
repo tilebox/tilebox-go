@@ -33,6 +33,18 @@ func (s storageLocationRPCService) CreateStorageAccessSession(ctx context.Contex
 	return storageLocationRPCResponse[*workflowsv1.StorageAccessSession](s, ctx, request)
 }
 
+func (s storageLocationRPCService) CreateStorageObjectURL(ctx context.Context, request *workflowsv1.CreateStorageObjectURLRequest) (*workflowsv1.CreateStorageObjectURLResponse, error) {
+	return storageLocationRPCResponse[*workflowsv1.CreateStorageObjectURLResponse](s, ctx, request)
+}
+
+func (s storageLocationRPCService) CreateStorageUploadURLs(ctx context.Context, request *workflowsv1.CreateStorageUploadURLsRequest) (*workflowsv1.CreateStorageUploadURLsResponse, error) {
+	return storageLocationRPCResponse[*workflowsv1.CreateStorageUploadURLsResponse](s, ctx, request)
+}
+
+func (s storageLocationRPCService) DeleteStorageObjects(ctx context.Context, request *workflowsv1.DeleteStorageObjectsRequest) (*workflowsv1.DeleteStorageObjectsResponse, error) {
+	return storageLocationRPCResponse[*workflowsv1.DeleteStorageObjectsResponse](s, ctx, request)
+}
+
 func TestStorageAccessRPCs(t *testing.T) {
 	ctx := t.Context()
 	id := uuid.New()
@@ -50,11 +62,11 @@ func TestStorageAccessRPCs(t *testing.T) {
 	}{
 		{
 			"saved", workflowsv1.TestStorageAccessRequest_builder{Slug: new("saved"), ObjectKey: new("key"), VerifyWrite: true}.Build(),
-			workflowsv1.TestStorageAccessResponse_builder{Read: new(true), Write: new(true), Delete: new(false)}.Build(),
+			workflowsv1.TestStorageAccessResponse_builder{Read: new(true), Write: new(true), Delete: new(false), Cors: new(true)}.Build(),
 			func(c *Client) (any, error) {
 				return c.TestAccess(ctx, "saved", AccessTestOptions{ObjectKey: new("key"), VerifyWrite: true})
 			},
-			&AccessTestResult{Read: new(true), Write: new(true), Delete: new(false)},
+			&AccessTestResult{Read: new(true), Write: new(true), Delete: new(false), CORS: new(true)},
 		},
 		{
 			"draft", workflowsv1.TestStorageAccessRequest_builder{CreateRequest: workflowsv1.CreateStorageLocationRequest_builder{Name: "Draft", Slug: new("draft"), Reference: referenceToProto(draft.Reference)}.Build()}.Build(),
@@ -85,6 +97,77 @@ func TestStorageAccessRPCs(t *testing.T) {
 				return c.CreateAccessSessionByID(ctx, id, AccessReadWrite)
 			}, &AccessSession{Local: &StorageLocalConnection{Path: "/local"}},
 		},
+		{
+			"object url by slug",
+			workflowsv1.CreateStorageObjectURLRequest_builder{Slug: new("saved"), ObjectKey: "a/b.tif", Download: true}.Build(),
+			workflowsv1.CreateStorageObjectURLResponse_builder{Url: "https://storage.example/a/b.tif?sig=1", ExpiresAt: timestamppb.New(stamp)}.Build(),
+			func(c *Client) (any, error) {
+				return c.CreateObjectURL(ctx, "saved", "a/b.tif", ObjectURLOptions{Download: true})
+			},
+			&ObjectURL{URL: "https://storage.example/a/b.tif?sig=1", ExpiresAt: &stamp},
+		},
+		{
+			"object url by id anonymous",
+			workflowsv1.CreateStorageObjectURLRequest_builder{Id: tileboxv1.NewUUID(id), ObjectKey: "public.tif"}.Build(),
+			workflowsv1.CreateStorageObjectURLResponse_builder{Url: "https://storage.example/public.tif"}.Build(),
+			func(c *Client) (any, error) {
+				return c.CreateObjectURLByID(ctx, id, "public.tif", ObjectURLOptions{})
+			},
+			&ObjectURL{URL: "https://storage.example/public.tif"},
+		},
+		{
+			"upload urls",
+			workflowsv1.CreateStorageUploadURLsRequest_builder{
+				Slug: "saved",
+				Objects: []*workflowsv1.StorageUploadObject{
+					workflowsv1.StorageUploadObject_builder{ObjectKey: "empty.txt", ContentLength: new(int64(0))}.Build(),
+					workflowsv1.StorageUploadObject_builder{ObjectKey: "scene.tif", ContentLength: new(int64(1024)), ContentType: "image/tiff"}.Build(),
+				},
+			}.Build(),
+			workflowsv1.CreateStorageUploadURLsResponse_builder{
+				Uploads: []*workflowsv1.StorageUploadURL{
+					workflowsv1.StorageUploadURL_builder{ObjectKey: "empty.txt", Url: "https://upload.example/empty", ExpiresAt: timestamppb.New(stamp)}.Build(),
+					workflowsv1.StorageUploadURL_builder{ObjectKey: "scene.tif", Url: "https://upload.example/scene", ExpiresAt: timestamppb.New(stamp), Headers: map[string]string{"Content-Type": "image/tiff"}}.Build(),
+				},
+			}.Build(),
+			func(c *Client) (any, error) {
+				return c.CreateUploadURLs(ctx, "saved", []UploadObject{
+					{ObjectKey: "empty.txt", ContentLength: 0},
+					{ObjectKey: "scene.tif", ContentLength: 1024, ContentType: "image/tiff"},
+				})
+			},
+			[]UploadURL{
+				{ObjectKey: "empty.txt", URL: "https://upload.example/empty", ExpiresAt: &stamp},
+				{ObjectKey: "scene.tif", URL: "https://upload.example/scene", ExpiresAt: &stamp, Headers: map[string]string{"Content-Type": "image/tiff"}},
+			},
+		},
+		{
+			"create object url by uri",
+			workflowsv1.CreateStorageObjectURLRequest_builder{Slug: new("saved"), ObjectKey: "scenes/my scene.tif", Download: true}.Build(),
+			workflowsv1.CreateStorageObjectURLResponse_builder{Url: "https://storage.example/scenes/my%20scene.tif?sig=1", ExpiresAt: timestamppb.New(stamp)}.Build(),
+			func(c *Client) (any, error) {
+				return c.CreateObjectURLByURI(ctx, "TBX://saved/scenes/my%20scene.tif", ObjectURLOptions{Download: true})
+			},
+			&ObjectURL{URL: "https://storage.example/scenes/my%20scene.tif?sig=1", ExpiresAt: &stamp},
+		},
+		{
+			"delete objects",
+			workflowsv1.DeleteStorageObjectsRequest_builder{Slug: "saved", ObjectKeys: []string{"a.tif", "b.tif"}}.Build(),
+			workflowsv1.DeleteStorageObjectsResponse_builder{DeletedCount: 2, HasMore: false}.Build(),
+			func(c *Client) (any, error) {
+				return c.DeleteObjects(ctx, "saved", []string{"a.tif", "b.tif"})
+			},
+			&DeleteObjectsResult{DeletedCount: 2, HasMore: false},
+		},
+		{
+			"delete objects by prefix",
+			workflowsv1.DeleteStorageObjectsRequest_builder{Slug: "saved", Prefix: new("tmp/"), MaxObjects: 500}.Build(),
+			workflowsv1.DeleteStorageObjectsResponse_builder{DeletedCount: 500, HasMore: true}.Build(),
+			func(c *Client) (any, error) {
+				return c.DeleteObjectsByPrefix(ctx, "saved", "tmp/", 500)
+			},
+			&DeleteObjectsResult{DeletedCount: 500, HasMore: true},
+		},
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
@@ -111,4 +194,10 @@ func TestStorageAccessRPCs(t *testing.T) {
 			assert.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err))
 		})
 	}
+
+	t.Run("create object url by uri rejects invalid uri without rpc", func(t *testing.T) {
+		c := &Client{}
+		_, err := c.CreateObjectURLByURI(ctx, "tbx://saved/folder/", ObjectURLOptions{})
+		require.ErrorContains(t, err, "must not end with '/'")
+	})
 }

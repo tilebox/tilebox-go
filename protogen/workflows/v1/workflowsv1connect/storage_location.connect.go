@@ -52,6 +52,15 @@ const (
 	// StorageLocationServiceListStorageObjectsProcedure is the procedure name of the
 	// StorageLocationService's ListStorageObjects RPC.
 	StorageLocationServiceListStorageObjectsProcedure = "/workflows.v1.StorageLocationService/ListStorageObjects"
+	// StorageLocationServiceCreateStorageObjectURLProcedure is the procedure name of the
+	// StorageLocationService's CreateStorageObjectURL RPC.
+	StorageLocationServiceCreateStorageObjectURLProcedure = "/workflows.v1.StorageLocationService/CreateStorageObjectURL"
+	// StorageLocationServiceCreateStorageUploadURLsProcedure is the procedure name of the
+	// StorageLocationService's CreateStorageUploadURLs RPC.
+	StorageLocationServiceCreateStorageUploadURLsProcedure = "/workflows.v1.StorageLocationService/CreateStorageUploadURLs"
+	// StorageLocationServiceDeleteStorageObjectsProcedure is the procedure name of the
+	// StorageLocationService's DeleteStorageObjects RPC.
+	StorageLocationServiceDeleteStorageObjectsProcedure = "/workflows.v1.StorageLocationService/DeleteStorageObjects"
 	// StorageLocationServiceCreateStorageSubscriptionProcedure is the procedure name of the
 	// StorageLocationService's CreateStorageSubscription RPC.
 	StorageLocationServiceCreateStorageSubscriptionProcedure = "/workflows.v1.StorageLocationService/CreateStorageSubscription"
@@ -129,6 +138,27 @@ var (
 			Procedure:  StorageLocationServiceListStorageObjectsProcedure,
 		}
 	})
+	storageLocationServiceCreateStorageObjectURLSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_workflows_v1_storage_location_proto.Services().ByName("StorageLocationService").Methods().ByName("CreateStorageObjectURL"),
+			Procedure:  StorageLocationServiceCreateStorageObjectURLProcedure,
+		}
+	})
+	storageLocationServiceCreateStorageUploadURLsSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_workflows_v1_storage_location_proto.Services().ByName("StorageLocationService").Methods().ByName("CreateStorageUploadURLs"),
+			Procedure:  StorageLocationServiceCreateStorageUploadURLsProcedure,
+		}
+	})
+	storageLocationServiceDeleteStorageObjectsSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_workflows_v1_storage_location_proto.Services().ByName("StorageLocationService").Methods().ByName("DeleteStorageObjects"),
+			Procedure:  StorageLocationServiceDeleteStorageObjectsProcedure,
+		}
+	})
 	storageLocationServiceCreateStorageSubscriptionSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
@@ -179,17 +209,20 @@ type StorageLocationServiceClient interface {
 	ListStorageLocations(context.Context, *emptypb.Empty) (*v1.StorageLocations, error)
 	// GetStorageLocation gets a storage location by slug or ID within the caller's organization.
 	GetStorageLocation(context.Context, *v1.GetStorageLocationRequest) (*v1.StorageLocation, error)
-	// CreateStorageLocation registers an existing resource with optional object access.
+	// CreateStorageLocation registers an existing resource with optional object access, or provisions a Tilebox-hosted bucket.
 	CreateStorageLocation(context.Context, *v1.CreateStorageLocationRequest) (*v1.StorageLocation, error)
-	// UpdateStorageLocation changes the name or access settings. Access changes require ownership.
+	// UpdateStorageLocation changes the name or reference settings. Reference changes require ownership.
 	UpdateStorageLocation(context.Context, *v1.UpdateStorageLocationRequest) (*v1.StorageLocation, error)
-	// DeleteStorageLocation removes the location and its subscriptions from Tilebox without deleting cloud resources.
+	// DeleteStorageLocation removes the location and its subscriptions from Tilebox.
+	// Customer-owned cloud resources are never deleted; Tilebox-hosted buckets and their contents are deleted.
+	// The default hosted location cannot be deleted.
 	DeleteStorageLocation(context.Context, *v1.DeleteStorageLocationRequest) (*emptypb.Empty, error)
 	// TestStorageAccess reads the specified object or samples a nonempty object from the first listing page.
 	// If listing yields no eligible object, it reads the temporary object if the write test creates one.
 	// Without either object, the read check is skipped.
 	// Saved locations require read permission; drafts require creation access.
 	// Server tests require public HTTPS endpoints on port 443. Local and client-managed access cannot be tested.
+	// Unsaved Tilebox-hosted drafts are rejected; saved Tilebox-hosted locations return passing checks without probing.
 	TestStorageAccess(context.Context, *v1.TestStorageAccessRequest) (*v1.TestStorageAccessResponse, error)
 	// CreateStorageAccessSession returns connection settings. Location readers may request read or read/write access.
 	// For local directories it returns the configured runner-local path without credentials or expiry.
@@ -200,6 +233,18 @@ type StorageLocationServiceClient interface {
 	// ListStorageObjects lists bucket or container contents. Requires read permission on the location.
 	// Returns FAILED_PRECONDITION for absent or client-managed access, or local locations.
 	ListStorageObjects(context.Context, *v1.ListStorageObjectsRequest) (*v1.ListStorageObjectsResponse, error)
+	// CreateStorageObjectURL returns a short-lived read-only HTTPS GET URL for one object.
+	// Requires read permission on the location.
+	// Returns FAILED_PRECONDITION for absent or client-managed access, or local locations.
+	CreateStorageObjectURL(context.Context, *v1.CreateStorageObjectURLRequest) (*v1.CreateStorageObjectURLResponse, error)
+	// CreateStorageUploadURLs returns short-lived presigned HTTPS PUT URLs for uploading a batch of objects.
+	// Requires manage permission on the location and write-capable credentials (Tilebox-hosted, delegated with allow_write, or static_s3).
+	// Returns FAILED_PRECONDITION for anonymous, client-managed, read-only, or local locations.
+	CreateStorageUploadURLs(context.Context, *v1.CreateStorageUploadURLsRequest) (*v1.CreateStorageUploadURLsResponse, error)
+	// DeleteStorageObjects deletes objects by explicit keys or in bounded batches under a folder prefix.
+	// Requires manage permission on the location and write-capable credentials (Tilebox-hosted, delegated with allow_write, or static_s3).
+	// Returns FAILED_PRECONDITION for anonymous, client-managed, read-only, or local locations.
+	DeleteStorageObjects(context.Context, *v1.DeleteStorageObjectsRequest) (*v1.DeleteStorageObjectsResponse, error)
 	// CreateStorageSubscription registers notification delivery and returns the provider setup values.
 	CreateStorageSubscription(context.Context, *v1.CreateStorageSubscriptionRequest) (*v1.StorageSubscription, error)
 	// ListStorageSubscriptions lists notification subscriptions for a storage location.
@@ -207,6 +252,7 @@ type StorageLocationServiceClient interface {
 	// GetStorageSubscription gets a subscription by its ID.
 	GetStorageSubscription(context.Context, *v11.ID) (*v1.StorageSubscription, error)
 	// DeleteStorageSubscription stops accepting notifications at its endpoint without deleting cloud resources.
+	// Returns FAILED_PRECONDITION for STORAGE_SUBSCRIPTION_TYPE_TILEBOX_HOSTED, which is managed with its bucket.
 	DeleteStorageSubscription(context.Context, *v11.ID) (*emptypb.Empty, error)
 	// ListStorageSubscriptionEvents lists received object notifications and the jobs they triggered.
 	ListStorageSubscriptionEvents(context.Context, *v1.ListStorageSubscriptionEventsRequest) (*v1.StorageSubscriptionEvents, error)
@@ -228,17 +274,20 @@ type StorageLocationServiceHandler interface {
 	ListStorageLocations(context.Context, *emptypb.Empty) (*v1.StorageLocations, error)
 	// GetStorageLocation gets a storage location by slug or ID within the caller's organization.
 	GetStorageLocation(context.Context, *v1.GetStorageLocationRequest) (*v1.StorageLocation, error)
-	// CreateStorageLocation registers an existing resource with optional object access.
+	// CreateStorageLocation registers an existing resource with optional object access, or provisions a Tilebox-hosted bucket.
 	CreateStorageLocation(context.Context, *v1.CreateStorageLocationRequest) (*v1.StorageLocation, error)
-	// UpdateStorageLocation changes the name or access settings. Access changes require ownership.
+	// UpdateStorageLocation changes the name or reference settings. Reference changes require ownership.
 	UpdateStorageLocation(context.Context, *v1.UpdateStorageLocationRequest) (*v1.StorageLocation, error)
-	// DeleteStorageLocation removes the location and its subscriptions from Tilebox without deleting cloud resources.
+	// DeleteStorageLocation removes the location and its subscriptions from Tilebox.
+	// Customer-owned cloud resources are never deleted; Tilebox-hosted buckets and their contents are deleted.
+	// The default hosted location cannot be deleted.
 	DeleteStorageLocation(context.Context, *v1.DeleteStorageLocationRequest) (*emptypb.Empty, error)
 	// TestStorageAccess reads the specified object or samples a nonempty object from the first listing page.
 	// If listing yields no eligible object, it reads the temporary object if the write test creates one.
 	// Without either object, the read check is skipped.
 	// Saved locations require read permission; drafts require creation access.
 	// Server tests require public HTTPS endpoints on port 443. Local and client-managed access cannot be tested.
+	// Unsaved Tilebox-hosted drafts are rejected; saved Tilebox-hosted locations return passing checks without probing.
 	TestStorageAccess(context.Context, *v1.TestStorageAccessRequest) (*v1.TestStorageAccessResponse, error)
 	// CreateStorageAccessSession returns connection settings. Location readers may request read or read/write access.
 	// For local directories it returns the configured runner-local path without credentials or expiry.
@@ -249,6 +298,18 @@ type StorageLocationServiceHandler interface {
 	// ListStorageObjects lists bucket or container contents. Requires read permission on the location.
 	// Returns FAILED_PRECONDITION for absent or client-managed access, or local locations.
 	ListStorageObjects(context.Context, *v1.ListStorageObjectsRequest) (*v1.ListStorageObjectsResponse, error)
+	// CreateStorageObjectURL returns a short-lived read-only HTTPS GET URL for one object.
+	// Requires read permission on the location.
+	// Returns FAILED_PRECONDITION for absent or client-managed access, or local locations.
+	CreateStorageObjectURL(context.Context, *v1.CreateStorageObjectURLRequest) (*v1.CreateStorageObjectURLResponse, error)
+	// CreateStorageUploadURLs returns short-lived presigned HTTPS PUT URLs for uploading a batch of objects.
+	// Requires manage permission on the location and write-capable credentials (Tilebox-hosted, delegated with allow_write, or static_s3).
+	// Returns FAILED_PRECONDITION for anonymous, client-managed, read-only, or local locations.
+	CreateStorageUploadURLs(context.Context, *v1.CreateStorageUploadURLsRequest) (*v1.CreateStorageUploadURLsResponse, error)
+	// DeleteStorageObjects deletes objects by explicit keys or in bounded batches under a folder prefix.
+	// Requires manage permission on the location and write-capable credentials (Tilebox-hosted, delegated with allow_write, or static_s3).
+	// Returns FAILED_PRECONDITION for anonymous, client-managed, read-only, or local locations.
+	DeleteStorageObjects(context.Context, *v1.DeleteStorageObjectsRequest) (*v1.DeleteStorageObjectsResponse, error)
 	// CreateStorageSubscription registers notification delivery and returns the provider setup values.
 	CreateStorageSubscription(context.Context, *v1.CreateStorageSubscriptionRequest) (*v1.StorageSubscription, error)
 	// ListStorageSubscriptions lists notification subscriptions for a storage location.
@@ -256,6 +317,7 @@ type StorageLocationServiceHandler interface {
 	// GetStorageSubscription gets a subscription by its ID.
 	GetStorageSubscription(context.Context, *v11.ID) (*v1.StorageSubscription, error)
 	// DeleteStorageSubscription stops accepting notifications at its endpoint without deleting cloud resources.
+	// Returns FAILED_PRECONDITION for STORAGE_SUBSCRIPTION_TYPE_TILEBOX_HOSTED, which is managed with its bucket.
 	DeleteStorageSubscription(context.Context, *v11.ID) (*emptypb.Empty, error)
 	// ListStorageSubscriptionEvents lists received object notifications and the jobs they triggered.
 	ListStorageSubscriptionEvents(context.Context, *v1.ListStorageSubscriptionEventsRequest) (*v1.StorageSubscriptionEvents, error)
@@ -277,6 +339,9 @@ func RegisterStorageLocationServiceHandler(server *connect.Server, svc StorageLo
 		connect.Method{Spec: storageLocationServiceTestStorageAccessSpec(), Handler: adapter.testStorageAccess},
 		connect.Method{Spec: storageLocationServiceCreateStorageAccessSessionSpec(), Handler: adapter.createStorageAccessSession},
 		connect.Method{Spec: storageLocationServiceListStorageObjectsSpec(), Handler: adapter.listStorageObjects},
+		connect.Method{Spec: storageLocationServiceCreateStorageObjectURLSpec(), Handler: adapter.createStorageObjectURL},
+		connect.Method{Spec: storageLocationServiceCreateStorageUploadURLsSpec(), Handler: adapter.createStorageUploadURLs},
+		connect.Method{Spec: storageLocationServiceDeleteStorageObjectsSpec(), Handler: adapter.deleteStorageObjects},
 		connect.Method{Spec: storageLocationServiceCreateStorageSubscriptionSpec(), Handler: adapter.createStorageSubscription},
 		connect.Method{Spec: storageLocationServiceListStorageSubscriptionsSpec(), Handler: adapter.listStorageSubscriptions},
 		connect.Method{Spec: storageLocationServiceGetStorageSubscriptionSpec(), Handler: adapter.getStorageSubscription},
@@ -319,6 +384,18 @@ func (UnimplementedStorageLocationServiceHandler) CreateStorageAccessSession(con
 
 func (UnimplementedStorageLocationServiceHandler) ListStorageObjects(context.Context, *v1.ListStorageObjectsRequest) (*v1.ListStorageObjectsResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "workflows.v1.StorageLocationService.ListStorageObjects is not implemented")
+}
+
+func (UnimplementedStorageLocationServiceHandler) CreateStorageObjectURL(context.Context, *v1.CreateStorageObjectURLRequest) (*v1.CreateStorageObjectURLResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "workflows.v1.StorageLocationService.CreateStorageObjectURL is not implemented")
+}
+
+func (UnimplementedStorageLocationServiceHandler) CreateStorageUploadURLs(context.Context, *v1.CreateStorageUploadURLsRequest) (*v1.CreateStorageUploadURLsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "workflows.v1.StorageLocationService.CreateStorageUploadURLs is not implemented")
+}
+
+func (UnimplementedStorageLocationServiceHandler) DeleteStorageObjects(context.Context, *v1.DeleteStorageObjectsRequest) (*v1.DeleteStorageObjectsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "workflows.v1.StorageLocationService.DeleteStorageObjects is not implemented")
 }
 
 func (UnimplementedStorageLocationServiceHandler) CreateStorageSubscription(context.Context, *v1.CreateStorageSubscriptionRequest) (*v1.StorageSubscription, error) {
@@ -408,6 +485,30 @@ func (c *storageLocationServiceClient) CreateStorageAccessSession(ctx context.Co
 func (c *storageLocationServiceClient) ListStorageObjects(ctx context.Context, req *v1.ListStorageObjectsRequest) (*v1.ListStorageObjectsResponse, error) {
 	var res v1.ListStorageObjectsResponse
 	if err := c.client.CallUnary(ctx, storageLocationServiceListStorageObjectsSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *storageLocationServiceClient) CreateStorageObjectURL(ctx context.Context, req *v1.CreateStorageObjectURLRequest) (*v1.CreateStorageObjectURLResponse, error) {
+	var res v1.CreateStorageObjectURLResponse
+	if err := c.client.CallUnary(ctx, storageLocationServiceCreateStorageObjectURLSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *storageLocationServiceClient) CreateStorageUploadURLs(ctx context.Context, req *v1.CreateStorageUploadURLsRequest) (*v1.CreateStorageUploadURLsResponse, error) {
+	var res v1.CreateStorageUploadURLsResponse
+	if err := c.client.CallUnary(ctx, storageLocationServiceCreateStorageUploadURLsSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *storageLocationServiceClient) DeleteStorageObjects(ctx context.Context, req *v1.DeleteStorageObjectsRequest) (*v1.DeleteStorageObjectsResponse, error) {
+	var res v1.DeleteStorageObjectsResponse
+	if err := c.client.CallUnary(ctx, storageLocationServiceDeleteStorageObjectsSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -553,6 +654,42 @@ func (h storageLocationServiceHandler) listStorageObjects(ctx context.Context, _
 		return err
 	}
 	res, err := h.svc.ListStorageObjects(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h storageLocationServiceHandler) createStorageObjectURL(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.CreateStorageObjectURLRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.CreateStorageObjectURL(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h storageLocationServiceHandler) createStorageUploadURLs(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.CreateStorageUploadURLsRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.CreateStorageUploadURLs(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h storageLocationServiceHandler) deleteStorageObjects(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.DeleteStorageObjectsRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.DeleteStorageObjects(ctx, &req)
 	if err != nil {
 		return err
 	}

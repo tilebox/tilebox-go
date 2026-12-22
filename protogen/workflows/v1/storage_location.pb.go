@@ -46,6 +46,8 @@ const (
 	StorageType_STORAGE_TYPE_TIGRIS StorageType = 6
 	// Bucket served by another S3-compatible provider
 	StorageType_STORAGE_TYPE_S3_COMPATIBLE StorageType = 7
+	// Tilebox-hosted object storage bucket
+	StorageType_STORAGE_TYPE_TILEBOX_HOSTED StorageType = 8
 )
 
 // Enum value maps for StorageType.
@@ -59,16 +61,18 @@ var (
 		5: "STORAGE_TYPE_CLOUDFLARE_R2",
 		6: "STORAGE_TYPE_TIGRIS",
 		7: "STORAGE_TYPE_S3_COMPATIBLE",
+		8: "STORAGE_TYPE_TILEBOX_HOSTED",
 	}
 	StorageType_value = map[string]int32{
-		"STORAGE_TYPE_UNSPECIFIED":   0,
-		"STORAGE_TYPE_GCS":           1,
-		"STORAGE_TYPE_AWS_S3":        2,
-		"STORAGE_TYPE_LOCAL":         3,
-		"STORAGE_TYPE_AZURE_BLOB":    4,
-		"STORAGE_TYPE_CLOUDFLARE_R2": 5,
-		"STORAGE_TYPE_TIGRIS":        6,
-		"STORAGE_TYPE_S3_COMPATIBLE": 7,
+		"STORAGE_TYPE_UNSPECIFIED":    0,
+		"STORAGE_TYPE_GCS":            1,
+		"STORAGE_TYPE_AWS_S3":         2,
+		"STORAGE_TYPE_LOCAL":          3,
+		"STORAGE_TYPE_AZURE_BLOB":     4,
+		"STORAGE_TYPE_CLOUDFLARE_R2":  5,
+		"STORAGE_TYPE_TIGRIS":         6,
+		"STORAGE_TYPE_S3_COMPATIBLE":  7,
+		"STORAGE_TYPE_TILEBOX_HOSTED": 8,
 	}
 )
 
@@ -94,6 +98,66 @@ func (x StorageType) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
+// TileboxHostedStorageRegion identifies the geographic region where a Tilebox-hosted bucket stores object data.
+type TileboxHostedStorageRegion int32
+
+const (
+	// Server selects the default region (EU_CENTRAL).
+	TileboxHostedStorageRegion_TILEBOX_HOSTED_STORAGE_REGION_UNSPECIFIED TileboxHostedStorageRegion = 0
+	// Europe (Frankfurt)
+	TileboxHostedStorageRegion_TILEBOX_HOSTED_STORAGE_REGION_EU_CENTRAL TileboxHostedStorageRegion = 1
+	// US East (Virginia)
+	TileboxHostedStorageRegion_TILEBOX_HOSTED_STORAGE_REGION_US_EAST TileboxHostedStorageRegion = 2
+	// US West (San Jose)
+	TileboxHostedStorageRegion_TILEBOX_HOSTED_STORAGE_REGION_US_WEST TileboxHostedStorageRegion = 3
+	// Asia Pacific (Singapore)
+	TileboxHostedStorageRegion_TILEBOX_HOSTED_STORAGE_REGION_AP_SOUTHEAST TileboxHostedStorageRegion = 4
+	// Asia Pacific (Tokyo)
+	TileboxHostedStorageRegion_TILEBOX_HOSTED_STORAGE_REGION_AP_NORTHEAST TileboxHostedStorageRegion = 5
+)
+
+// Enum value maps for TileboxHostedStorageRegion.
+var (
+	TileboxHostedStorageRegion_name = map[int32]string{
+		0: "TILEBOX_HOSTED_STORAGE_REGION_UNSPECIFIED",
+		1: "TILEBOX_HOSTED_STORAGE_REGION_EU_CENTRAL",
+		2: "TILEBOX_HOSTED_STORAGE_REGION_US_EAST",
+		3: "TILEBOX_HOSTED_STORAGE_REGION_US_WEST",
+		4: "TILEBOX_HOSTED_STORAGE_REGION_AP_SOUTHEAST",
+		5: "TILEBOX_HOSTED_STORAGE_REGION_AP_NORTHEAST",
+	}
+	TileboxHostedStorageRegion_value = map[string]int32{
+		"TILEBOX_HOSTED_STORAGE_REGION_UNSPECIFIED":  0,
+		"TILEBOX_HOSTED_STORAGE_REGION_EU_CENTRAL":   1,
+		"TILEBOX_HOSTED_STORAGE_REGION_US_EAST":      2,
+		"TILEBOX_HOSTED_STORAGE_REGION_US_WEST":      3,
+		"TILEBOX_HOSTED_STORAGE_REGION_AP_SOUTHEAST": 4,
+		"TILEBOX_HOSTED_STORAGE_REGION_AP_NORTHEAST": 5,
+	}
+)
+
+func (x TileboxHostedStorageRegion) Enum() *TileboxHostedStorageRegion {
+	p := new(TileboxHostedStorageRegion)
+	*p = x
+	return p
+}
+
+func (x TileboxHostedStorageRegion) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (TileboxHostedStorageRegion) Descriptor() protoreflect.EnumDescriptor {
+	return file_workflows_v1_storage_location_proto_enumTypes[1].Descriptor()
+}
+
+func (TileboxHostedStorageRegion) Type() protoreflect.EnumType {
+	return &file_workflows_v1_storage_location_proto_enumTypes[1]
+}
+
+func (x TileboxHostedStorageRegion) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
 // StorageSubscriptionType identifies the notification delivery provider.
 type StorageSubscriptionType int32
 
@@ -113,6 +177,9 @@ const (
 	// The standalone on-orbit runtime does not require authentication.
 	// Successful HTTP deliveries return 204 after jobs and history are committed. Retries can create duplicate jobs.
 	StorageSubscriptionType_STORAGE_SUBSCRIPTION_TYPE_TILEBOX_CLI StorageSubscriptionType = 4
+	// Automatic notification delivery managed by Tilebox for Tilebox-hosted storage locations.
+	// Created and maintained with the bucket; no provider configuration is required.
+	StorageSubscriptionType_STORAGE_SUBSCRIPTION_TYPE_TILEBOX_HOSTED StorageSubscriptionType = 5
 )
 
 // Enum value maps for StorageSubscriptionType.
@@ -123,6 +190,7 @@ var (
 		2: "STORAGE_SUBSCRIPTION_TYPE_GOOGLE_PUBSUB",
 		3: "STORAGE_SUBSCRIPTION_TYPE_AZURE_EVENT_GRID",
 		4: "STORAGE_SUBSCRIPTION_TYPE_TILEBOX_CLI",
+		5: "STORAGE_SUBSCRIPTION_TYPE_TILEBOX_HOSTED",
 	}
 	StorageSubscriptionType_value = map[string]int32{
 		"STORAGE_SUBSCRIPTION_TYPE_UNSPECIFIED":      0,
@@ -130,6 +198,7 @@ var (
 		"STORAGE_SUBSCRIPTION_TYPE_GOOGLE_PUBSUB":    2,
 		"STORAGE_SUBSCRIPTION_TYPE_AZURE_EVENT_GRID": 3,
 		"STORAGE_SUBSCRIPTION_TYPE_TILEBOX_CLI":      4,
+		"STORAGE_SUBSCRIPTION_TYPE_TILEBOX_HOSTED":   5,
 	}
 )
 
@@ -144,11 +213,11 @@ func (x StorageSubscriptionType) String() string {
 }
 
 func (StorageSubscriptionType) Descriptor() protoreflect.EnumDescriptor {
-	return file_workflows_v1_storage_location_proto_enumTypes[1].Descriptor()
+	return file_workflows_v1_storage_location_proto_enumTypes[2].Descriptor()
 }
 
 func (StorageSubscriptionType) Type() protoreflect.EnumType {
-	return &file_workflows_v1_storage_location_proto_enumTypes[1]
+	return &file_workflows_v1_storage_location_proto_enumTypes[2]
 }
 
 func (x StorageSubscriptionType) Number() protoreflect.EnumNumber {
@@ -186,15 +255,115 @@ func (x StorageEventType) String() string {
 }
 
 func (StorageEventType) Descriptor() protoreflect.EnumDescriptor {
-	return file_workflows_v1_storage_location_proto_enumTypes[2].Descriptor()
+	return file_workflows_v1_storage_location_proto_enumTypes[3].Descriptor()
 }
 
 func (StorageEventType) Type() protoreflect.EnumType {
-	return &file_workflows_v1_storage_location_proto_enumTypes[2]
+	return &file_workflows_v1_storage_location_proto_enumTypes[3]
 }
 
 func (x StorageEventType) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
+}
+
+// StorageLocationStats contains periodically synced usage statistics for a storage location.
+type StorageLocationStats struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_SizeBytes   int64                  `protobuf:"varint,1,opt,name=size_bytes,json=sizeBytes"`
+	xxx_hidden_ObjectCount int64                  `protobuf:"varint,2,opt,name=object_count,json=objectCount"`
+	xxx_hidden_SyncedAt    *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=synced_at,json=syncedAt"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *StorageLocationStats) Reset() {
+	*x = StorageLocationStats{}
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StorageLocationStats) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StorageLocationStats) ProtoMessage() {}
+
+func (x *StorageLocationStats) ProtoReflect() protoreflect.Message {
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *StorageLocationStats) GetSizeBytes() int64 {
+	if x != nil {
+		return x.xxx_hidden_SizeBytes
+	}
+	return 0
+}
+
+func (x *StorageLocationStats) GetObjectCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_ObjectCount
+	}
+	return 0
+}
+
+func (x *StorageLocationStats) GetSyncedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.xxx_hidden_SyncedAt
+	}
+	return nil
+}
+
+func (x *StorageLocationStats) SetSizeBytes(v int64) {
+	x.xxx_hidden_SizeBytes = v
+}
+
+func (x *StorageLocationStats) SetObjectCount(v int64) {
+	x.xxx_hidden_ObjectCount = v
+}
+
+func (x *StorageLocationStats) SetSyncedAt(v *timestamppb.Timestamp) {
+	x.xxx_hidden_SyncedAt = v
+}
+
+func (x *StorageLocationStats) HasSyncedAt() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_SyncedAt != nil
+}
+
+func (x *StorageLocationStats) ClearSyncedAt() {
+	x.xxx_hidden_SyncedAt = nil
+}
+
+type StorageLocationStats_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Total stored size in bytes.
+	SizeBytes int64
+	// Total number of stored objects.
+	ObjectCount int64
+	// Time when these statistics were last synced from the storage provider.
+	SyncedAt *timestamppb.Timestamp
+}
+
+func (b0 StorageLocationStats_builder) Build() *StorageLocationStats {
+	m0 := &StorageLocationStats{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_SizeBytes = b.SizeBytes
+	x.xxx_hidden_ObjectCount = b.ObjectCount
+	x.xxx_hidden_SyncedAt = b.SyncedAt
+	return m0
 }
 
 // StorageLocation identifies a bucket, container, or local directory.
@@ -206,13 +375,14 @@ type StorageLocation struct {
 	xxx_hidden_Type      StorageType               `protobuf:"varint,4,opt,name=type,enum=workflows.v1.StorageType"`
 	xxx_hidden_Name      string                    `protobuf:"bytes,5,opt,name=name"`
 	xxx_hidden_Reference *StorageLocationReference `protobuf:"bytes,6,opt,name=reference"`
+	xxx_hidden_Stats     *StorageLocationStats     `protobuf:"bytes,7,opt,name=stats"`
 	unknownFields        protoimpl.UnknownFields
 	sizeCache            protoimpl.SizeCache
 }
 
 func (x *StorageLocation) Reset() {
 	*x = StorageLocation{}
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[0]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -224,7 +394,7 @@ func (x *StorageLocation) String() string {
 func (*StorageLocation) ProtoMessage() {}
 
 func (x *StorageLocation) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[0]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -279,6 +449,13 @@ func (x *StorageLocation) GetReference() *StorageLocationReference {
 	return nil
 }
 
+func (x *StorageLocation) GetStats() *StorageLocationStats {
+	if x != nil {
+		return x.xxx_hidden_Stats
+	}
+	return nil
+}
+
 func (x *StorageLocation) SetId(v *v1.ID) {
 	x.xxx_hidden_Id = v
 }
@@ -305,6 +482,10 @@ func (x *StorageLocation) SetReference(v *StorageLocationReference) {
 	x.xxx_hidden_Reference = v
 }
 
+func (x *StorageLocation) SetStats(v *StorageLocationStats) {
+	x.xxx_hidden_Stats = v
+}
+
 func (x *StorageLocation) HasId() bool {
 	if x == nil {
 		return false
@@ -319,12 +500,23 @@ func (x *StorageLocation) HasReference() bool {
 	return x.xxx_hidden_Reference != nil
 }
 
+func (x *StorageLocation) HasStats() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Stats != nil
+}
+
 func (x *StorageLocation) ClearId() {
 	x.xxx_hidden_Id = nil
 }
 
 func (x *StorageLocation) ClearReference() {
 	x.xxx_hidden_Reference = nil
+}
+
+func (x *StorageLocation) ClearStats() {
+	x.xxx_hidden_Stats = nil
 }
 
 type StorageLocation_builder struct {
@@ -346,6 +538,8 @@ type StorageLocation_builder struct {
 	Name string
 	// Provider coordinates and optional object access. Responses omit stored credentials.
 	Reference *StorageLocationReference
+	// Periodically synced usage statistics, populated for Tilebox-hosted buckets after the first sync.
+	Stats *StorageLocationStats
 }
 
 func (b0 StorageLocation_builder) Build() *StorageLocation {
@@ -358,31 +552,33 @@ func (b0 StorageLocation_builder) Build() *StorageLocation {
 	x.xxx_hidden_Type = b.Type
 	x.xxx_hidden_Name = b.Name
 	x.xxx_hidden_Reference = b.Reference
+	x.xxx_hidden_Stats = b.Stats
 	return m0
 }
 
 // StorageLocationReference identifies a resource and its access settings. Set the field matching type.
 // Resource coordinates cannot change after creation. Omit access for notification-only use.
 type StorageLocationReference struct {
-	state                         protoimpl.MessageState       `protogen:"opaque.v1"`
-	xxx_hidden_AwsS3Bucket        *AWSS3BucketReference        `protobuf:"bytes,1,opt,name=aws_s3_bucket,json=awsS3Bucket"`
-	xxx_hidden_GcsBucket          *GCSBucketReference          `protobuf:"bytes,2,opt,name=gcs_bucket,json=gcsBucket"`
-	xxx_hidden_AzureBlob          *AzureBlobReference          `protobuf:"bytes,3,opt,name=azure_blob,json=azureBlob"`
-	xxx_hidden_Local              *LocalReference              `protobuf:"bytes,4,opt,name=local"`
-	xxx_hidden_Type               StorageType                  `protobuf:"varint,5,opt,name=type,enum=workflows.v1.StorageType"`
-	xxx_hidden_S3CompatibleBucket *S3CompatibleBucketReference `protobuf:"bytes,6,opt,name=s3_compatible_bucket,json=s3CompatibleBucket"`
-	xxx_hidden_R2Bucket           *R2BucketReference           `protobuf:"bytes,7,opt,name=r2_bucket,json=r2Bucket"`
-	xxx_hidden_TigrisBucket       *TigrisBucketReference       `protobuf:"bytes,8,opt,name=tigris_bucket,json=tigrisBucket"`
-	xxx_hidden_DefaultPrefix      *string                      `protobuf:"bytes,9,opt,name=default_prefix,json=defaultPrefix"`
-	XXX_raceDetectHookData        protoimpl.RaceDetectHookData
-	XXX_presence                  [1]uint32
-	unknownFields                 protoimpl.UnknownFields
-	sizeCache                     protoimpl.SizeCache
+	state                          protoimpl.MessageState        `protogen:"opaque.v1"`
+	xxx_hidden_AwsS3Bucket         *AWSS3BucketReference         `protobuf:"bytes,1,opt,name=aws_s3_bucket,json=awsS3Bucket"`
+	xxx_hidden_GcsBucket           *GCSBucketReference           `protobuf:"bytes,2,opt,name=gcs_bucket,json=gcsBucket"`
+	xxx_hidden_AzureBlob           *AzureBlobReference           `protobuf:"bytes,3,opt,name=azure_blob,json=azureBlob"`
+	xxx_hidden_Local               *LocalReference               `protobuf:"bytes,4,opt,name=local"`
+	xxx_hidden_Type                StorageType                   `protobuf:"varint,5,opt,name=type,enum=workflows.v1.StorageType"`
+	xxx_hidden_S3CompatibleBucket  *S3CompatibleBucketReference  `protobuf:"bytes,6,opt,name=s3_compatible_bucket,json=s3CompatibleBucket"`
+	xxx_hidden_R2Bucket            *R2BucketReference            `protobuf:"bytes,7,opt,name=r2_bucket,json=r2Bucket"`
+	xxx_hidden_TigrisBucket        *TigrisBucketReference        `protobuf:"bytes,8,opt,name=tigris_bucket,json=tigrisBucket"`
+	xxx_hidden_DefaultPrefix       *string                       `protobuf:"bytes,9,opt,name=default_prefix,json=defaultPrefix"`
+	xxx_hidden_TileboxHostedBucket *TileboxHostedBucketReference `protobuf:"bytes,10,opt,name=tilebox_hosted_bucket,json=tileboxHostedBucket"`
+	XXX_raceDetectHookData         protoimpl.RaceDetectHookData
+	XXX_presence                   [1]uint32
+	unknownFields                  protoimpl.UnknownFields
+	sizeCache                      protoimpl.SizeCache
 }
 
 func (x *StorageLocationReference) Reset() {
 	*x = StorageLocationReference{}
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[1]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -394,7 +590,7 @@ func (x *StorageLocationReference) String() string {
 func (*StorageLocationReference) ProtoMessage() {}
 
 func (x *StorageLocationReference) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[1]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -471,6 +667,13 @@ func (x *StorageLocationReference) GetDefaultPrefix() string {
 	return ""
 }
 
+func (x *StorageLocationReference) GetTileboxHostedBucket() *TileboxHostedBucketReference {
+	if x != nil {
+		return x.xxx_hidden_TileboxHostedBucket
+	}
+	return nil
+}
+
 func (x *StorageLocationReference) SetAwsS3Bucket(v *AWSS3BucketReference) {
 	x.xxx_hidden_AwsS3Bucket = v
 }
@@ -505,7 +708,11 @@ func (x *StorageLocationReference) SetTigrisBucket(v *TigrisBucketReference) {
 
 func (x *StorageLocationReference) SetDefaultPrefix(v string) {
 	x.xxx_hidden_DefaultPrefix = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 9)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 10)
+}
+
+func (x *StorageLocationReference) SetTileboxHostedBucket(v *TileboxHostedBucketReference) {
+	x.xxx_hidden_TileboxHostedBucket = v
 }
 
 func (x *StorageLocationReference) HasAwsS3Bucket() bool {
@@ -564,6 +771,13 @@ func (x *StorageLocationReference) HasDefaultPrefix() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 8)
 }
 
+func (x *StorageLocationReference) HasTileboxHostedBucket() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_TileboxHostedBucket != nil
+}
+
 func (x *StorageLocationReference) ClearAwsS3Bucket() {
 	x.xxx_hidden_AwsS3Bucket = nil
 }
@@ -597,6 +811,10 @@ func (x *StorageLocationReference) ClearDefaultPrefix() {
 	x.xxx_hidden_DefaultPrefix = nil
 }
 
+func (x *StorageLocationReference) ClearTileboxHostedBucket() {
+	x.xxx_hidden_TileboxHostedBucket = nil
+}
+
 type StorageLocationReference_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -611,7 +829,8 @@ type StorageLocationReference_builder struct {
 	// Starting folder for connection tests and the object browser. Empty uses the bucket root.
 	// Omit on create to start at root. Omit on update to keep the saved folder.
 	// A trailing slash is optional on input and included on output. Object keys stay bucket-relative.
-	DefaultPrefix *string
+	DefaultPrefix       *string
+	TileboxHostedBucket *TileboxHostedBucketReference
 }
 
 func (b0 StorageLocationReference_builder) Build() *StorageLocationReference {
@@ -627,9 +846,10 @@ func (b0 StorageLocationReference_builder) Build() *StorageLocationReference {
 	x.xxx_hidden_R2Bucket = b.R2Bucket
 	x.xxx_hidden_TigrisBucket = b.TigrisBucket
 	if b.DefaultPrefix != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 9)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 10)
 		x.xxx_hidden_DefaultPrefix = b.DefaultPrefix
 	}
+	x.xxx_hidden_TileboxHostedBucket = b.TileboxHostedBucket
 	return m0
 }
 
@@ -647,7 +867,7 @@ type S3CompatibleBucketReference struct {
 
 func (x *S3CompatibleBucketReference) Reset() {
 	*x = S3CompatibleBucketReference{}
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[2]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -659,7 +879,7 @@ func (x *S3CompatibleBucketReference) String() string {
 func (*S3CompatibleBucketReference) ProtoMessage() {}
 
 func (x *S3CompatibleBucketReference) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[2]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -772,7 +992,7 @@ type R2BucketReference struct {
 
 func (x *R2BucketReference) Reset() {
 	*x = R2BucketReference{}
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[3]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -784,7 +1004,7 @@ func (x *R2BucketReference) String() string {
 func (*R2BucketReference) ProtoMessage() {}
 
 func (x *R2BucketReference) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[3]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -869,7 +1089,7 @@ type TigrisBucketReference struct {
 
 func (x *TigrisBucketReference) Reset() {
 	*x = TigrisBucketReference{}
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[4]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -881,7 +1101,7 @@ func (x *TigrisBucketReference) String() string {
 func (*TigrisBucketReference) ProtoMessage() {}
 
 func (x *TigrisBucketReference) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[4]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -941,6 +1161,244 @@ func (b0 TigrisBucketReference_builder) Build() *TigrisBucketReference {
 	return m0
 }
 
+// TileboxHostedLifecycleRule automatically deletes matching objects after a retention period.
+type TileboxHostedLifecycleRule struct {
+	state                     protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Prefix         string                 `protobuf:"bytes,1,opt,name=prefix"`
+	xxx_hidden_ExpirationDays int32                  `protobuf:"varint,2,opt,name=expiration_days,json=expirationDays"`
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
+}
+
+func (x *TileboxHostedLifecycleRule) Reset() {
+	*x = TileboxHostedLifecycleRule{}
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TileboxHostedLifecycleRule) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TileboxHostedLifecycleRule) ProtoMessage() {}
+
+func (x *TileboxHostedLifecycleRule) ProtoReflect() protoreflect.Message {
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *TileboxHostedLifecycleRule) GetPrefix() string {
+	if x != nil {
+		return x.xxx_hidden_Prefix
+	}
+	return ""
+}
+
+func (x *TileboxHostedLifecycleRule) GetExpirationDays() int32 {
+	if x != nil {
+		return x.xxx_hidden_ExpirationDays
+	}
+	return 0
+}
+
+func (x *TileboxHostedLifecycleRule) SetPrefix(v string) {
+	x.xxx_hidden_Prefix = v
+}
+
+func (x *TileboxHostedLifecycleRule) SetExpirationDays(v int32) {
+	x.xxx_hidden_ExpirationDays = v
+}
+
+type TileboxHostedLifecycleRule_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Literal key prefix to match (for example "cache/" or "tmp/"). Empty matches all objects in the bucket.
+	Prefix string
+	// Permanently delete matching objects this many days after creation (executed at midnight UTC).
+	ExpirationDays int32
+}
+
+func (b0 TileboxHostedLifecycleRule_builder) Build() *TileboxHostedLifecycleRule {
+	m0 := &TileboxHostedLifecycleRule{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Prefix = b.Prefix
+	x.xxx_hidden_ExpirationDays = b.ExpirationDays
+	return m0
+}
+
+// TileboxHostedLifecycleRules configures automatic object expiration for a Tilebox-hosted bucket.
+type TileboxHostedLifecycleRules struct {
+	state            protoimpl.MessageState         `protogen:"opaque.v1"`
+	xxx_hidden_Rules *[]*TileboxHostedLifecycleRule `protobuf:"bytes,1,rep,name=rules"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *TileboxHostedLifecycleRules) Reset() {
+	*x = TileboxHostedLifecycleRules{}
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TileboxHostedLifecycleRules) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TileboxHostedLifecycleRules) ProtoMessage() {}
+
+func (x *TileboxHostedLifecycleRules) ProtoReflect() protoreflect.Message {
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *TileboxHostedLifecycleRules) GetRules() []*TileboxHostedLifecycleRule {
+	if x != nil {
+		if x.xxx_hidden_Rules != nil {
+			return *x.xxx_hidden_Rules
+		}
+	}
+	return nil
+}
+
+func (x *TileboxHostedLifecycleRules) SetRules(v []*TileboxHostedLifecycleRule) {
+	x.xxx_hidden_Rules = &v
+}
+
+type TileboxHostedLifecycleRules_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Up to 10 expiration rules with distinct literal prefixes. An empty list disables automatic expiration.
+	Rules []*TileboxHostedLifecycleRule
+}
+
+func (b0 TileboxHostedLifecycleRules_builder) Build() *TileboxHostedLifecycleRules {
+	m0 := &TileboxHostedLifecycleRules{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Rules = &b.Rules
+	return m0
+}
+
+// TileboxHostedBucketReference identifies a Tilebox-hosted object storage bucket.
+// Tilebox provisions the bucket and manages credentials and notifications automatically.
+type TileboxHostedBucketReference struct {
+	state                     protoimpl.MessageState       `protogen:"opaque.v1"`
+	xxx_hidden_Bucket         string                       `protobuf:"bytes,1,opt,name=bucket"`
+	xxx_hidden_Region         TileboxHostedStorageRegion   `protobuf:"varint,2,opt,name=region,enum=workflows.v1.TileboxHostedStorageRegion"`
+	xxx_hidden_LifecycleRules *TileboxHostedLifecycleRules `protobuf:"bytes,3,opt,name=lifecycle_rules,json=lifecycleRules"`
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
+}
+
+func (x *TileboxHostedBucketReference) Reset() {
+	*x = TileboxHostedBucketReference{}
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TileboxHostedBucketReference) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TileboxHostedBucketReference) ProtoMessage() {}
+
+func (x *TileboxHostedBucketReference) ProtoReflect() protoreflect.Message {
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *TileboxHostedBucketReference) GetBucket() string {
+	if x != nil {
+		return x.xxx_hidden_Bucket
+	}
+	return ""
+}
+
+func (x *TileboxHostedBucketReference) GetRegion() TileboxHostedStorageRegion {
+	if x != nil {
+		return x.xxx_hidden_Region
+	}
+	return TileboxHostedStorageRegion_TILEBOX_HOSTED_STORAGE_REGION_UNSPECIFIED
+}
+
+func (x *TileboxHostedBucketReference) GetLifecycleRules() *TileboxHostedLifecycleRules {
+	if x != nil {
+		return x.xxx_hidden_LifecycleRules
+	}
+	return nil
+}
+
+func (x *TileboxHostedBucketReference) SetBucket(v string) {
+	x.xxx_hidden_Bucket = v
+}
+
+func (x *TileboxHostedBucketReference) SetRegion(v TileboxHostedStorageRegion) {
+	x.xxx_hidden_Region = v
+}
+
+func (x *TileboxHostedBucketReference) SetLifecycleRules(v *TileboxHostedLifecycleRules) {
+	x.xxx_hidden_LifecycleRules = v
+}
+
+func (x *TileboxHostedBucketReference) HasLifecycleRules() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_LifecycleRules != nil
+}
+
+func (x *TileboxHostedBucketReference) ClearLifecycleRules() {
+	x.xxx_hidden_LifecycleRules = nil
+}
+
+type TileboxHostedBucketReference_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Server-assigned bucket name. Omit on create; immutable once provisioned and ignored if echoed on update.
+	Bucket string
+	// Geographic region where object data is stored. Omit (UNSPECIFIED) on create to use the default region (EU_CENTRAL).
+	// Cannot change after creation; omit or repeat unchanged on update.
+	Region TileboxHostedStorageRegion
+	// Automatic object expiration rules. Omit on create for no rules (the default bucket uses built-in rules).
+	// Omit on update to keep the saved rules; send an empty rules list to clear all rules.
+	LifecycleRules *TileboxHostedLifecycleRules
+}
+
+func (b0 TileboxHostedBucketReference_builder) Build() *TileboxHostedBucketReference {
+	m0 := &TileboxHostedBucketReference{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Bucket = b.Bucket
+	x.xxx_hidden_Region = b.Region
+	x.xxx_hidden_LifecycleRules = b.LifecycleRules
+	return m0
+}
+
 // AWSS3BucketReference identifies an Amazon Web Services S3 bucket and its region.
 type AWSS3BucketReference struct {
 	state                    protoimpl.MessageState `protogen:"opaque.v1"`
@@ -954,7 +1412,7 @@ type AWSS3BucketReference struct {
 
 func (x *AWSS3BucketReference) Reset() {
 	*x = AWSS3BucketReference{}
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[5]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -966,7 +1424,7 @@ func (x *AWSS3BucketReference) String() string {
 func (*AWSS3BucketReference) ProtoMessage() {}
 
 func (x *AWSS3BucketReference) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[5]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1066,7 +1524,7 @@ type GCSBucketReference struct {
 
 func (x *GCSBucketReference) Reset() {
 	*x = GCSBucketReference{}
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[6]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1078,7 +1536,7 @@ func (x *GCSBucketReference) String() string {
 func (*GCSBucketReference) ProtoMessage() {}
 
 func (x *GCSBucketReference) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[6]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1179,7 +1637,7 @@ type AzureBlobReference struct {
 
 func (x *AzureBlobReference) Reset() {
 	*x = AzureBlobReference{}
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[7]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1191,7 +1649,7 @@ func (x *AzureBlobReference) String() string {
 func (*AzureBlobReference) ProtoMessage() {}
 
 func (x *AzureBlobReference) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[7]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1289,7 +1747,7 @@ type LocalReference struct {
 
 func (x *LocalReference) Reset() {
 	*x = LocalReference{}
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[8]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1301,7 +1759,7 @@ func (x *LocalReference) String() string {
 func (*LocalReference) ProtoMessage() {}
 
 func (x *LocalReference) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[8]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1349,7 +1807,7 @@ type TriggeredJob struct {
 
 func (x *TriggeredJob) Reset() {
 	*x = TriggeredJob{}
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[9]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1361,7 +1819,7 @@ func (x *TriggeredJob) String() string {
 func (*TriggeredJob) ProtoMessage() {}
 
 func (x *TriggeredJob) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[9]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1455,7 +1913,7 @@ type TriggeredJobs struct {
 
 func (x *TriggeredJobs) Reset() {
 	*x = TriggeredJobs{}
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[10]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1467,7 +1925,7 @@ func (x *TriggeredJobs) String() string {
 func (*TriggeredJobs) ProtoMessage() {}
 
 func (x *TriggeredJobs) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[10]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1505,7 +1963,7 @@ func (b0 TriggeredJobs_builder) Build() *TriggeredJobs {
 	return m0
 }
 
-// CreateStorageLocationRequest registers an existing bucket, container, or directory.
+// CreateStorageLocationRequest registers an existing bucket, container, or directory, or provisions a Tilebox-hosted bucket.
 // Supply complete credentials when selecting a credential-backed access method.
 type CreateStorageLocationRequest struct {
 	state                  protoimpl.MessageState    `protogen:"opaque.v1"`
@@ -1520,7 +1978,7 @@ type CreateStorageLocationRequest struct {
 
 func (x *CreateStorageLocationRequest) Reset() {
 	*x = CreateStorageLocationRequest{}
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[11]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1532,7 +1990,7 @@ func (x *CreateStorageLocationRequest) String() string {
 func (*CreateStorageLocationRequest) ProtoMessage() {}
 
 func (x *CreateStorageLocationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[11]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1608,7 +2066,8 @@ type CreateStorageLocationRequest_builder struct {
 
 	Name      string
 	Reference *StorageLocationReference
-	// Defaults to a slug derived from the name. If the slug is taken, the server appends a random suffix.
+	// Defaults to a slug derived from the name. If the slug is taken (or "default"), the server appends a random suffix.
+	// The slug "default" is reserved for the organization's automatic default Tilebox-hosted bucket.
 	// Use the slug returned by CreateStorageLocation. It cannot change after creation.
 	Slug *string
 }
@@ -1639,7 +2098,7 @@ type GetStorageLocationRequest struct {
 
 func (x *GetStorageLocationRequest) Reset() {
 	*x = GetStorageLocationRequest{}
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[12]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1651,7 +2110,7 @@ func (x *GetStorageLocationRequest) String() string {
 func (*GetStorageLocationRequest) ProtoMessage() {}
 
 func (x *GetStorageLocationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[12]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1743,7 +2202,7 @@ type DeleteStorageLocationRequest struct {
 
 func (x *DeleteStorageLocationRequest) Reset() {
 	*x = DeleteStorageLocationRequest{}
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[13]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1755,7 +2214,7 @@ func (x *DeleteStorageLocationRequest) String() string {
 func (*DeleteStorageLocationRequest) ProtoMessage() {}
 
 func (x *DeleteStorageLocationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[13]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1806,7 +2265,7 @@ type TestStorageAccessRequest struct {
 
 func (x *TestStorageAccessRequest) Reset() {
 	*x = TestStorageAccessRequest{}
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[14]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1818,7 +2277,7 @@ func (x *TestStorageAccessRequest) String() string {
 func (*TestStorageAccessRequest) ProtoMessage() {}
 
 func (x *TestStorageAccessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[14]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1953,6 +2412,7 @@ type TestStorageAccessResponse struct {
 	xxx_hidden_Read        bool                   `protobuf:"varint,2,opt,name=read"`
 	xxx_hidden_Write       bool                   `protobuf:"varint,3,opt,name=write"`
 	xxx_hidden_Delete      bool                   `protobuf:"varint,4,opt,name=delete"`
+	xxx_hidden_Cors        bool                   `protobuf:"varint,5,opt,name=cors"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
 	unknownFields          protoimpl.UnknownFields
@@ -1961,7 +2421,7 @@ type TestStorageAccessResponse struct {
 
 func (x *TestStorageAccessResponse) Reset() {
 	*x = TestStorageAccessResponse{}
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[15]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1973,7 +2433,7 @@ func (x *TestStorageAccessResponse) String() string {
 func (*TestStorageAccessResponse) ProtoMessage() {}
 
 func (x *TestStorageAccessResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[15]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2012,24 +2472,36 @@ func (x *TestStorageAccessResponse) GetDelete() bool {
 	return false
 }
 
+func (x *TestStorageAccessResponse) GetCors() bool {
+	if x != nil {
+		return x.xxx_hidden_Cors
+	}
+	return false
+}
+
 func (x *TestStorageAccessResponse) SetList(v bool) {
 	x.xxx_hidden_List = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
 }
 
 func (x *TestStorageAccessResponse) SetRead(v bool) {
 	x.xxx_hidden_Read = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
 }
 
 func (x *TestStorageAccessResponse) SetWrite(v bool) {
 	x.xxx_hidden_Write = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
 }
 
 func (x *TestStorageAccessResponse) SetDelete(v bool) {
 	x.xxx_hidden_Delete = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
+}
+
+func (x *TestStorageAccessResponse) SetCors(v bool) {
+	x.xxx_hidden_Cors = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 5)
 }
 
 func (x *TestStorageAccessResponse) HasList() bool {
@@ -2060,6 +2532,13 @@ func (x *TestStorageAccessResponse) HasDelete() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
 }
 
+func (x *TestStorageAccessResponse) HasCors() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
 func (x *TestStorageAccessResponse) ClearList() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_List = false
@@ -2080,6 +2559,11 @@ func (x *TestStorageAccessResponse) ClearDelete() {
 	x.xxx_hidden_Delete = false
 }
 
+func (x *TestStorageAccessResponse) ClearCors() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_Cors = false
+}
+
 type TestStorageAccessResponse_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -2087,6 +2571,8 @@ type TestStorageAccessResponse_builder struct {
 	Read   *bool
 	Write  *bool
 	Delete *bool
+	// Whether the bucket's CORS policy permits browser GET and Range reads from the Tilebox Console.
+	Cors *bool
 }
 
 func (b0 TestStorageAccessResponse_builder) Build() *TestStorageAccessResponse {
@@ -2094,20 +2580,24 @@ func (b0 TestStorageAccessResponse_builder) Build() *TestStorageAccessResponse {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.List != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
 		x.xxx_hidden_List = *b.List
 	}
 	if b.Read != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 5)
 		x.xxx_hidden_Read = *b.Read
 	}
 	if b.Write != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
 		x.xxx_hidden_Write = *b.Write
 	}
 	if b.Delete != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
 		x.xxx_hidden_Delete = *b.Delete
+	}
+	if b.Cors != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 5)
+		x.xxx_hidden_Cors = *b.Cors
 	}
 	return m0
 }
@@ -2126,7 +2616,7 @@ type ListStorageObjectsRequest struct {
 
 func (x *ListStorageObjectsRequest) Reset() {
 	*x = ListStorageObjectsRequest{}
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[16]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2138,7 +2628,7 @@ func (x *ListStorageObjectsRequest) String() string {
 func (*ListStorageObjectsRequest) ProtoMessage() {}
 
 func (x *ListStorageObjectsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[16]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2243,7 +2733,7 @@ type StorageObject struct {
 
 func (x *StorageObject) Reset() {
 	*x = StorageObject{}
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[17]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2255,7 +2745,7 @@ func (x *StorageObject) String() string {
 func (*StorageObject) ProtoMessage() {}
 
 func (x *StorageObject) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[17]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2344,7 +2834,7 @@ type ListStorageObjectsResponse struct {
 
 func (x *ListStorageObjectsResponse) Reset() {
 	*x = ListStorageObjectsResponse{}
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[18]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2356,7 +2846,7 @@ func (x *ListStorageObjectsResponse) String() string {
 func (*ListStorageObjectsResponse) ProtoMessage() {}
 
 func (x *ListStorageObjectsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[18]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2422,6 +2912,785 @@ func (b0 ListStorageObjectsResponse_builder) Build() *ListStorageObjectsResponse
 	return m0
 }
 
+// CreateStorageObjectURLRequest requests a short-lived read-only HTTPS GET URL for one object.
+type CreateStorageObjectURLRequest struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Id          *v1.ID                 `protobuf:"bytes,1,opt,name=id"`
+	xxx_hidden_Slug        *string                `protobuf:"bytes,2,opt,name=slug"`
+	xxx_hidden_ObjectKey   string                 `protobuf:"bytes,3,opt,name=object_key,json=objectKey"`
+	xxx_hidden_Download    bool                   `protobuf:"varint,4,opt,name=download"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *CreateStorageObjectURLRequest) Reset() {
+	*x = CreateStorageObjectURLRequest{}
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateStorageObjectURLRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateStorageObjectURLRequest) ProtoMessage() {}
+
+func (x *CreateStorageObjectURLRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *CreateStorageObjectURLRequest) GetId() *v1.ID {
+	if x != nil {
+		return x.xxx_hidden_Id
+	}
+	return nil
+}
+
+func (x *CreateStorageObjectURLRequest) GetSlug() string {
+	if x != nil {
+		if x.xxx_hidden_Slug != nil {
+			return *x.xxx_hidden_Slug
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *CreateStorageObjectURLRequest) GetObjectKey() string {
+	if x != nil {
+		return x.xxx_hidden_ObjectKey
+	}
+	return ""
+}
+
+func (x *CreateStorageObjectURLRequest) GetDownload() bool {
+	if x != nil {
+		return x.xxx_hidden_Download
+	}
+	return false
+}
+
+func (x *CreateStorageObjectURLRequest) SetId(v *v1.ID) {
+	x.xxx_hidden_Id = v
+}
+
+func (x *CreateStorageObjectURLRequest) SetSlug(v string) {
+	x.xxx_hidden_Slug = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *CreateStorageObjectURLRequest) SetObjectKey(v string) {
+	x.xxx_hidden_ObjectKey = v
+}
+
+func (x *CreateStorageObjectURLRequest) SetDownload(v bool) {
+	x.xxx_hidden_Download = v
+}
+
+func (x *CreateStorageObjectURLRequest) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Id != nil
+}
+
+func (x *CreateStorageObjectURLRequest) HasSlug() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *CreateStorageObjectURLRequest) ClearId() {
+	x.xxx_hidden_Id = nil
+}
+
+func (x *CreateStorageObjectURLRequest) ClearSlug() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Slug = nil
+}
+
+type CreateStorageObjectURLRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// The ID of the storage location. Useful for storage event triggered jobs, which store the location ID.
+	Id *v1.ID
+	// The slug of the storage location.
+	Slug *string
+	// Bucket-relative object key without empty, "." or ".." path components.
+	ObjectKey string
+	// Request Content-Disposition: attachment when supported by the provider so browsers download the object.
+	Download bool
+}
+
+func (b0 CreateStorageObjectURLRequest_builder) Build() *CreateStorageObjectURLRequest {
+	m0 := &CreateStorageObjectURLRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Id = b.Id
+	if b.Slug != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_Slug = b.Slug
+	}
+	x.xxx_hidden_ObjectKey = b.ObjectKey
+	x.xxx_hidden_Download = b.Download
+	return m0
+}
+
+// CreateStorageObjectURLResponse contains a read-only HTTPS GET URL for one object.
+type CreateStorageObjectURLResponse struct {
+	state                protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Url       string                 `protobuf:"bytes,1,opt,name=url"`
+	xxx_hidden_ExpiresAt *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=expires_at,json=expiresAt"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
+}
+
+func (x *CreateStorageObjectURLResponse) Reset() {
+	*x = CreateStorageObjectURLResponse{}
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateStorageObjectURLResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateStorageObjectURLResponse) ProtoMessage() {}
+
+func (x *CreateStorageObjectURLResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *CreateStorageObjectURLResponse) GetUrl() string {
+	if x != nil {
+		return x.xxx_hidden_Url
+	}
+	return ""
+}
+
+func (x *CreateStorageObjectURLResponse) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.xxx_hidden_ExpiresAt
+	}
+	return nil
+}
+
+func (x *CreateStorageObjectURLResponse) SetUrl(v string) {
+	x.xxx_hidden_Url = v
+}
+
+func (x *CreateStorageObjectURLResponse) SetExpiresAt(v *timestamppb.Timestamp) {
+	x.xxx_hidden_ExpiresAt = v
+}
+
+func (x *CreateStorageObjectURLResponse) HasExpiresAt() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_ExpiresAt != nil
+}
+
+func (x *CreateStorageObjectURLResponse) ClearExpiresAt() {
+	x.xxx_hidden_ExpiresAt = nil
+}
+
+type CreateStorageObjectURLResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// HTTPS GET URL for reading the object directly from the storage provider.
+	Url string
+	// Expiration time of a signed URL. Absent for unsigned anonymous URLs.
+	ExpiresAt *timestamppb.Timestamp
+}
+
+func (b0 CreateStorageObjectURLResponse_builder) Build() *CreateStorageObjectURLResponse {
+	m0 := &CreateStorageObjectURLResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Url = b.Url
+	x.xxx_hidden_ExpiresAt = b.ExpiresAt
+	return m0
+}
+
+// StorageUploadObject describes one object to upload via a presigned HTTPS PUT URL.
+type StorageUploadObject struct {
+	state                    protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ObjectKey     string                 `protobuf:"bytes,1,opt,name=object_key,json=objectKey"`
+	xxx_hidden_ContentLength int64                  `protobuf:"varint,2,opt,name=content_length,json=contentLength"`
+	xxx_hidden_ContentType   string                 `protobuf:"bytes,3,opt,name=content_type,json=contentType"`
+	XXX_raceDetectHookData   protoimpl.RaceDetectHookData
+	XXX_presence             [1]uint32
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
+}
+
+func (x *StorageUploadObject) Reset() {
+	*x = StorageUploadObject{}
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StorageUploadObject) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StorageUploadObject) ProtoMessage() {}
+
+func (x *StorageUploadObject) ProtoReflect() protoreflect.Message {
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *StorageUploadObject) GetObjectKey() string {
+	if x != nil {
+		return x.xxx_hidden_ObjectKey
+	}
+	return ""
+}
+
+func (x *StorageUploadObject) GetContentLength() int64 {
+	if x != nil {
+		return x.xxx_hidden_ContentLength
+	}
+	return 0
+}
+
+func (x *StorageUploadObject) GetContentType() string {
+	if x != nil {
+		return x.xxx_hidden_ContentType
+	}
+	return ""
+}
+
+func (x *StorageUploadObject) SetObjectKey(v string) {
+	x.xxx_hidden_ObjectKey = v
+}
+
+func (x *StorageUploadObject) SetContentLength(v int64) {
+	x.xxx_hidden_ContentLength = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *StorageUploadObject) SetContentType(v string) {
+	x.xxx_hidden_ContentType = v
+}
+
+func (x *StorageUploadObject) HasContentLength() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *StorageUploadObject) ClearContentLength() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ContentLength = 0
+}
+
+type StorageUploadObject_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Bucket-relative object key without empty, "." or ".." path components.
+	ObjectKey string
+	// Exact byte size of the object to upload (0 to 5 GiB, the single-PUT provider limit). Required; zero is valid for empty objects.
+	ContentLength *int64
+	// Optional MIME content type to sign into the upload request (for example "image/tiff" or "application/json").
+	ContentType string
+}
+
+func (b0 StorageUploadObject_builder) Build() *StorageUploadObject {
+	m0 := &StorageUploadObject{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_ObjectKey = b.ObjectKey
+	if b.ContentLength != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_ContentLength = *b.ContentLength
+	}
+	x.xxx_hidden_ContentType = b.ContentType
+	return m0
+}
+
+// CreateStorageUploadURLsRequest requests short-lived HTTPS PUT upload URLs for a batch of objects.
+type CreateStorageUploadURLsRequest struct {
+	state              protoimpl.MessageState  `protogen:"opaque.v1"`
+	xxx_hidden_Slug    string                  `protobuf:"bytes,1,opt,name=slug"`
+	xxx_hidden_Objects *[]*StorageUploadObject `protobuf:"bytes,2,rep,name=objects"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *CreateStorageUploadURLsRequest) Reset() {
+	*x = CreateStorageUploadURLsRequest{}
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateStorageUploadURLsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateStorageUploadURLsRequest) ProtoMessage() {}
+
+func (x *CreateStorageUploadURLsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *CreateStorageUploadURLsRequest) GetSlug() string {
+	if x != nil {
+		return x.xxx_hidden_Slug
+	}
+	return ""
+}
+
+func (x *CreateStorageUploadURLsRequest) GetObjects() []*StorageUploadObject {
+	if x != nil {
+		if x.xxx_hidden_Objects != nil {
+			return *x.xxx_hidden_Objects
+		}
+	}
+	return nil
+}
+
+func (x *CreateStorageUploadURLsRequest) SetSlug(v string) {
+	x.xxx_hidden_Slug = v
+}
+
+func (x *CreateStorageUploadURLsRequest) SetObjects(v []*StorageUploadObject) {
+	x.xxx_hidden_Objects = &v
+}
+
+type CreateStorageUploadURLsRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Slug string
+	// Objects to upload (1 to 200 per call).
+	Objects []*StorageUploadObject
+}
+
+func (b0 CreateStorageUploadURLsRequest_builder) Build() *CreateStorageUploadURLsRequest {
+	m0 := &CreateStorageUploadURLsRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Slug = b.Slug
+	x.xxx_hidden_Objects = &b.Objects
+	return m0
+}
+
+// StorageUploadURL contains one presigned HTTPS PUT target and the headers the client must send.
+type StorageUploadURL struct {
+	state                protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ObjectKey string                 `protobuf:"bytes,1,opt,name=object_key,json=objectKey"`
+	xxx_hidden_Url       string                 `protobuf:"bytes,2,opt,name=url"`
+	xxx_hidden_ExpiresAt *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=expires_at,json=expiresAt"`
+	xxx_hidden_Headers   map[string]string      `protobuf:"bytes,4,rep,name=headers" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
+}
+
+func (x *StorageUploadURL) Reset() {
+	*x = StorageUploadURL{}
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StorageUploadURL) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StorageUploadURL) ProtoMessage() {}
+
+func (x *StorageUploadURL) ProtoReflect() protoreflect.Message {
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *StorageUploadURL) GetObjectKey() string {
+	if x != nil {
+		return x.xxx_hidden_ObjectKey
+	}
+	return ""
+}
+
+func (x *StorageUploadURL) GetUrl() string {
+	if x != nil {
+		return x.xxx_hidden_Url
+	}
+	return ""
+}
+
+func (x *StorageUploadURL) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.xxx_hidden_ExpiresAt
+	}
+	return nil
+}
+
+func (x *StorageUploadURL) GetHeaders() map[string]string {
+	if x != nil {
+		return x.xxx_hidden_Headers
+	}
+	return nil
+}
+
+func (x *StorageUploadURL) SetObjectKey(v string) {
+	x.xxx_hidden_ObjectKey = v
+}
+
+func (x *StorageUploadURL) SetUrl(v string) {
+	x.xxx_hidden_Url = v
+}
+
+func (x *StorageUploadURL) SetExpiresAt(v *timestamppb.Timestamp) {
+	x.xxx_hidden_ExpiresAt = v
+}
+
+func (x *StorageUploadURL) SetHeaders(v map[string]string) {
+	x.xxx_hidden_Headers = v
+}
+
+func (x *StorageUploadURL) HasExpiresAt() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_ExpiresAt != nil
+}
+
+func (x *StorageUploadURL) ClearExpiresAt() {
+	x.xxx_hidden_ExpiresAt = nil
+}
+
+type StorageUploadURL_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ObjectKey string
+	// Presigned HTTPS PUT URL for uploading the object directly to the storage provider.
+	// The uploaded request body size must match the requested content_length.
+	Url string
+	// Expiration time of the upload URL.
+	ExpiresAt *timestamppb.Timestamp
+	// Required HTTP headers to send with the PUT request (for example Content-Type,
+	// x-ms-blob-type on Azure, or x-amz-request-payer on AWS Requester Pays buckets).
+	Headers map[string]string
+}
+
+func (b0 StorageUploadURL_builder) Build() *StorageUploadURL {
+	m0 := &StorageUploadURL{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_ObjectKey = b.ObjectKey
+	x.xxx_hidden_Url = b.Url
+	x.xxx_hidden_ExpiresAt = b.ExpiresAt
+	x.xxx_hidden_Headers = b.Headers
+	return m0
+}
+
+// CreateStorageUploadURLsResponse contains the presigned upload URLs matching the requested objects in order.
+type CreateStorageUploadURLsResponse struct {
+	state              protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Uploads *[]*StorageUploadURL   `protobuf:"bytes,1,rep,name=uploads"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *CreateStorageUploadURLsResponse) Reset() {
+	*x = CreateStorageUploadURLsResponse{}
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateStorageUploadURLsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateStorageUploadURLsResponse) ProtoMessage() {}
+
+func (x *CreateStorageUploadURLsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *CreateStorageUploadURLsResponse) GetUploads() []*StorageUploadURL {
+	if x != nil {
+		if x.xxx_hidden_Uploads != nil {
+			return *x.xxx_hidden_Uploads
+		}
+	}
+	return nil
+}
+
+func (x *CreateStorageUploadURLsResponse) SetUploads(v []*StorageUploadURL) {
+	x.xxx_hidden_Uploads = &v
+}
+
+type CreateStorageUploadURLsResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Uploads []*StorageUploadURL
+}
+
+func (b0 CreateStorageUploadURLsResponse_builder) Build() *CreateStorageUploadURLsResponse {
+	m0 := &CreateStorageUploadURLsResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Uploads = &b.Uploads
+	return m0
+}
+
+// DeleteStorageObjectsRequest deletes objects by explicit keys or by folder prefix.
+type DeleteStorageObjectsRequest struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Slug        string                 `protobuf:"bytes,1,opt,name=slug"`
+	xxx_hidden_ObjectKeys  []string               `protobuf:"bytes,2,rep,name=object_keys,json=objectKeys"`
+	xxx_hidden_Prefix      *string                `protobuf:"bytes,3,opt,name=prefix"`
+	xxx_hidden_MaxObjects  int32                  `protobuf:"varint,4,opt,name=max_objects,json=maxObjects"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *DeleteStorageObjectsRequest) Reset() {
+	*x = DeleteStorageObjectsRequest{}
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteStorageObjectsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteStorageObjectsRequest) ProtoMessage() {}
+
+func (x *DeleteStorageObjectsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *DeleteStorageObjectsRequest) GetSlug() string {
+	if x != nil {
+		return x.xxx_hidden_Slug
+	}
+	return ""
+}
+
+func (x *DeleteStorageObjectsRequest) GetObjectKeys() []string {
+	if x != nil {
+		return x.xxx_hidden_ObjectKeys
+	}
+	return nil
+}
+
+func (x *DeleteStorageObjectsRequest) GetPrefix() string {
+	if x != nil {
+		if x.xxx_hidden_Prefix != nil {
+			return *x.xxx_hidden_Prefix
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *DeleteStorageObjectsRequest) GetMaxObjects() int32 {
+	if x != nil {
+		return x.xxx_hidden_MaxObjects
+	}
+	return 0
+}
+
+func (x *DeleteStorageObjectsRequest) SetSlug(v string) {
+	x.xxx_hidden_Slug = v
+}
+
+func (x *DeleteStorageObjectsRequest) SetObjectKeys(v []string) {
+	x.xxx_hidden_ObjectKeys = v
+}
+
+func (x *DeleteStorageObjectsRequest) SetPrefix(v string) {
+	x.xxx_hidden_Prefix = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *DeleteStorageObjectsRequest) SetMaxObjects(v int32) {
+	x.xxx_hidden_MaxObjects = v
+}
+
+func (x *DeleteStorageObjectsRequest) HasPrefix() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *DeleteStorageObjectsRequest) ClearPrefix() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Prefix = nil
+}
+
+type DeleteStorageObjectsRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Slug string
+	// Exact bucket-relative object keys to delete (1 to 1000 unique keys per call).
+	ObjectKeys []string
+	// Non-empty folder prefix ending in "/" to delete objects under (for example "jobs/20261216/").
+	// Empty prefix is rejected to prevent accidental whole-bucket deletion.
+	Prefix *string
+	// Maximum number of objects to delete in one prefix-delete call. Zero defaults to 1000; maximum is 10000.
+	// Ignored when deleting explicit object_keys.
+	MaxObjects int32
+}
+
+func (b0 DeleteStorageObjectsRequest_builder) Build() *DeleteStorageObjectsRequest {
+	m0 := &DeleteStorageObjectsRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Slug = b.Slug
+	x.xxx_hidden_ObjectKeys = b.ObjectKeys
+	if b.Prefix != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_Prefix = b.Prefix
+	}
+	x.xxx_hidden_MaxObjects = b.MaxObjects
+	return m0
+}
+
+// DeleteStorageObjectsResponse reports how many objects were deleted in one call.
+type DeleteStorageObjectsResponse struct {
+	state                   protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_DeletedCount int64                  `protobuf:"varint,1,opt,name=deleted_count,json=deletedCount"`
+	xxx_hidden_HasMore      bool                   `protobuf:"varint,2,opt,name=has_more,json=hasMore"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
+}
+
+func (x *DeleteStorageObjectsResponse) Reset() {
+	*x = DeleteStorageObjectsResponse{}
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteStorageObjectsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteStorageObjectsResponse) ProtoMessage() {}
+
+func (x *DeleteStorageObjectsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *DeleteStorageObjectsResponse) GetDeletedCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_DeletedCount
+	}
+	return 0
+}
+
+func (x *DeleteStorageObjectsResponse) GetHasMore() bool {
+	if x != nil {
+		return x.xxx_hidden_HasMore
+	}
+	return false
+}
+
+func (x *DeleteStorageObjectsResponse) SetDeletedCount(v int64) {
+	x.xxx_hidden_DeletedCount = v
+}
+
+func (x *DeleteStorageObjectsResponse) SetHasMore(v bool) {
+	x.xxx_hidden_HasMore = v
+}
+
+type DeleteStorageObjectsResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Number of objects deleted by this request.
+	DeletedCount int64
+	// True when more objects still match prefix; repeat the request to continue deleting.
+	HasMore bool
+}
+
+func (b0 DeleteStorageObjectsResponse_builder) Build() *DeleteStorageObjectsResponse {
+	m0 := &DeleteStorageObjectsResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_DeletedCount = b.DeletedCount
+	x.xxx_hidden_HasMore = b.HasMore
+	return m0
+}
+
 // UpdateStorageLocationRequest changes supplied fields and leaves the rest unchanged.
 type UpdateStorageLocationRequest struct {
 	state                  protoimpl.MessageState    `protogen:"opaque.v1"`
@@ -2436,7 +3705,7 @@ type UpdateStorageLocationRequest struct {
 
 func (x *UpdateStorageLocationRequest) Reset() {
 	*x = UpdateStorageLocationRequest{}
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[19]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2448,7 +3717,7 @@ func (x *UpdateStorageLocationRequest) String() string {
 func (*UpdateStorageLocationRequest) ProtoMessage() {}
 
 func (x *UpdateStorageLocationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[19]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2526,6 +3795,8 @@ type UpdateStorageLocationRequest_builder struct {
 	Name *string
 	// Supply the complete reference with unchanged resource coordinates to replace access settings.
 	// Omit default_prefix to keep the saved folder, or send an empty string to clear it.
+	// For Tilebox-hosted buckets, only lifecycle_rules and default_prefix can be changed; region cannot
+	// change after creation (omit or repeat unchanged), and OUTPUT_ONLY fields (bucket) are ignored.
 	// Omitted credentials are retained within the same method; other omitted settings use their defaults.
 	// Switching methods requires complete credentials.
 	// Omitting access removes saved credentials. Issued credentials may remain valid.
@@ -2557,7 +3828,7 @@ type AWSSNSStorageSubscription struct {
 
 func (x *AWSSNSStorageSubscription) Reset() {
 	*x = AWSSNSStorageSubscription{}
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[20]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2569,7 +3840,7 @@ func (x *AWSSNSStorageSubscription) String() string {
 func (*AWSSNSStorageSubscription) ProtoMessage() {}
 
 func (x *AWSSNSStorageSubscription) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[20]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2632,7 +3903,7 @@ type GooglePubSubStorageSubscription struct {
 
 func (x *GooglePubSubStorageSubscription) Reset() {
 	*x = GooglePubSubStorageSubscription{}
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[21]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2644,7 +3915,7 @@ func (x *GooglePubSubStorageSubscription) String() string {
 func (*GooglePubSubStorageSubscription) ProtoMessage() {}
 
 func (x *GooglePubSubStorageSubscription) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[21]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2723,7 +3994,7 @@ type AzureEventGridStorageSubscription struct {
 
 func (x *AzureEventGridStorageSubscription) Reset() {
 	*x = AzureEventGridStorageSubscription{}
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[22]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2735,7 +4006,7 @@ func (x *AzureEventGridStorageSubscription) String() string {
 func (*AzureEventGridStorageSubscription) ProtoMessage() {}
 
 func (x *AzureEventGridStorageSubscription) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[22]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2822,7 +4093,7 @@ type StorageSubscription struct {
 
 func (x *StorageSubscription) Reset() {
 	*x = StorageSubscription{}
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[23]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2834,7 +4105,7 @@ func (x *StorageSubscription) String() string {
 func (*StorageSubscription) ProtoMessage() {}
 
 func (x *StorageSubscription) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[23]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2996,6 +4267,7 @@ type StorageSubscription_builder struct {
 	Type                StorageSubscriptionType
 	// Notification delivery URL: HTTPS for the hosted API, HTTP for standalone on-orbit.
 	// With a Unix-socket listener, on-orbit returns a relative path to use over that socket.
+	// Empty for STORAGE_SUBSCRIPTION_TYPE_TILEBOX_HOSTED, where Tilebox manages delivery automatically.
 	Endpoint       string
 	CreatedAt      *timestamppb.Timestamp
 	AwsSns         *AWSSNSStorageSubscription
@@ -3021,6 +4293,7 @@ func (b0 StorageSubscription_builder) Build() *StorageSubscription {
 // CreateStorageSubscriptionRequest registers notification delivery for a storage location. It enables the
 // Tilebox webhook endpoint to receive object notifications from the provider. Infrastructure on the provider side
 // must then be configured to send notifications to the returned endpoint.
+// STORAGE_SUBSCRIPTION_TYPE_TILEBOX_HOSTED is managed automatically with its bucket and cannot be created here.
 type CreateStorageSubscriptionRequest struct {
 	state                          protoimpl.MessageState             `protogen:"opaque.v1"`
 	xxx_hidden_StorageLocationSlug string                             `protobuf:"bytes,1,opt,name=storage_location_slug,json=storageLocationSlug"`
@@ -3034,7 +4307,7 @@ type CreateStorageSubscriptionRequest struct {
 
 func (x *CreateStorageSubscriptionRequest) Reset() {
 	*x = CreateStorageSubscriptionRequest{}
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[24]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3046,7 +4319,7 @@ func (x *CreateStorageSubscriptionRequest) String() string {
 func (*CreateStorageSubscriptionRequest) ProtoMessage() {}
 
 func (x *CreateStorageSubscriptionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[24]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3177,7 +4450,7 @@ type ListStorageSubscriptionsRequest struct {
 
 func (x *ListStorageSubscriptionsRequest) Reset() {
 	*x = ListStorageSubscriptionsRequest{}
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[25]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3189,7 +4462,7 @@ func (x *ListStorageSubscriptionsRequest) String() string {
 func (*ListStorageSubscriptionsRequest) ProtoMessage() {}
 
 func (x *ListStorageSubscriptionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[25]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3237,7 +4510,7 @@ type NotifyObjectCreatedRequest struct {
 
 func (x *NotifyObjectCreatedRequest) Reset() {
 	*x = NotifyObjectCreatedRequest{}
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[26]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3249,7 +4522,7 @@ func (x *NotifyObjectCreatedRequest) String() string {
 func (*NotifyObjectCreatedRequest) ProtoMessage() {}
 
 func (x *NotifyObjectCreatedRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[26]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3347,7 +4620,7 @@ type StorageSubscriptions struct {
 
 func (x *StorageSubscriptions) Reset() {
 	*x = StorageSubscriptions{}
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[27]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3359,7 +4632,7 @@ func (x *StorageSubscriptions) String() string {
 func (*StorageSubscriptions) ProtoMessage() {}
 
 func (x *StorageSubscriptions) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[27]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3413,7 +4686,7 @@ type StorageSubscriptionEvent struct {
 
 func (x *StorageSubscriptionEvent) Reset() {
 	*x = StorageSubscriptionEvent{}
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[28]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3425,7 +4698,7 @@ func (x *StorageSubscriptionEvent) String() string {
 func (*StorageSubscriptionEvent) ProtoMessage() {}
 
 func (x *StorageSubscriptionEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[28]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3602,7 +4875,7 @@ type ListStorageSubscriptionEventsRequest struct {
 
 func (x *ListStorageSubscriptionEventsRequest) Reset() {
 	*x = ListStorageSubscriptionEventsRequest{}
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[29]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3614,7 +4887,7 @@ func (x *ListStorageSubscriptionEventsRequest) String() string {
 func (*ListStorageSubscriptionEventsRequest) ProtoMessage() {}
 
 func (x *ListStorageSubscriptionEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[29]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3686,7 +4959,7 @@ type StorageSubscriptionEvents struct {
 
 func (x *StorageSubscriptionEvents) Reset() {
 	*x = StorageSubscriptionEvents{}
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[30]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3698,7 +4971,7 @@ func (x *StorageSubscriptionEvents) String() string {
 func (*StorageSubscriptionEvents) ProtoMessage() {}
 
 func (x *StorageSubscriptionEvents) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[30]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3771,7 +5044,7 @@ type StorageLocations struct {
 
 func (x *StorageLocations) Reset() {
 	*x = StorageLocations{}
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[31]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3783,7 +5056,7 @@ func (x *StorageLocations) String() string {
 func (*StorageLocations) ProtoMessage() {}
 
 func (x *StorageLocations) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[31]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3833,7 +5106,7 @@ type TriggeredStorageEvent struct {
 
 func (x *TriggeredStorageEvent) Reset() {
 	*x = TriggeredStorageEvent{}
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[32]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3845,7 +5118,7 @@ func (x *TriggeredStorageEvent) String() string {
 func (*TriggeredStorageEvent) ProtoMessage() {}
 
 func (x *TriggeredStorageEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_workflows_v1_storage_location_proto_msgTypes[32]
+	mi := &file_workflows_v1_storage_location_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3925,14 +5198,20 @@ var File_workflows_v1_storage_location_proto protoreflect.FileDescriptor
 
 const file_workflows_v1_storage_location_proto_rawDesc = "" +
 	"\n" +
-	"#workflows/v1/storage_location.proto\x12\fworkflows.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x13tilebox/v1/id.proto\x1a\x16tilebox/v1/query.proto\x1a!workflows/v1/storage_access.proto\"\x9d\x02\n" +
+	"#workflows/v1/storage_location.proto\x12\fworkflows.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x13tilebox/v1/id.proto\x1a\x16tilebox/v1/query.proto\x1a!workflows/v1/storage_access.proto\"\x91\x01\n" +
+	"\x14StorageLocationStats\x12\x1d\n" +
+	"\n" +
+	"size_bytes\x18\x01 \x01(\x03R\tsizeBytes\x12!\n" +
+	"\fobject_count\x18\x02 \x01(\x03R\vobjectCount\x127\n" +
+	"\tsynced_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\bsyncedAt\"\xdc\x02\n" +
 	"\x0fStorageLocation\x12#\n" +
 	"\x02id\x18\x01 \x01(\v2\x0e.tilebox.v1.IDB\x03\xe0A\x03R\x02id\x12.\n" +
 	"\x04slug\x18\x02 \x01(\tB\x1a\xbaH\x17r\x15\x10\x01\x18d2\x0f^[A-Za-z0-9-]*$R\x04slug\x12\x1e\n" +
 	"\blocation\x18\x03 \x01(\tB\x02\x18\x01R\blocation\x121\n" +
 	"\x04type\x18\x04 \x01(\x0e2\x19.workflows.v1.StorageTypeB\x02\x18\x01R\x04type\x12\x1c\n" +
 	"\x04name\x18\x05 \x01(\tB\b\xbaH\x05r\x03(\x80\bR\x04name\x12D\n" +
-	"\treference\x18\x06 \x01(\v2&.workflows.v1.StorageLocationReferenceR\treference\"\x92\f\n" +
+	"\treference\x18\x06 \x01(\v2&.workflows.v1.StorageLocationReferenceR\treference\x12=\n" +
+	"\x05stats\x18\a \x01(\v2\".workflows.v1.StorageLocationStatsB\x03\xe0A\x03R\x05stats\"\xc0\r\n" +
 	"\x18StorageLocationReference\x12F\n" +
 	"\raws_s3_bucket\x18\x01 \x01(\v2\".workflows.v1.AWSS3BucketReferenceR\vawsS3Bucket\x12?\n" +
 	"\n" +
@@ -3945,9 +5224,11 @@ const file_workflows_v1_storage_location_proto_rawDesc = "" +
 	"\x14s3_compatible_bucket\x18\x06 \x01(\v2).workflows.v1.S3CompatibleBucketReferenceR\x12s3CompatibleBucket\x12<\n" +
 	"\tr2_bucket\x18\a \x01(\v2\x1f.workflows.v1.R2BucketReferenceR\br2Bucket\x12H\n" +
 	"\rtigris_bucket\x18\b \x01(\v2#.workflows.v1.TigrisBucketReferenceR\ftigrisBucket\x128\n" +
-	"\x0edefault_prefix\x18\t \x01(\tB\x11\xbaH\tr\a(\x80 \xba\x01\x01\x00\xaa\x01\x02\b\x01R\rdefaultPrefix:\x9d\a\xbaH\x99\a\x1a\x93\x03\n" +
-	"\x1fstorage_location_reference.type\x123The storage type must match the provider reference.\x1a\xba\x02(this.type == 1 && has(this.gcs_bucket)) || (this.type == 2 && has(this.aws_s3_bucket)) || (this.type == 3 && has(this.local)) || (this.type == 4 && has(this.azure_blob)) || (this.type == 5 && has(this.r2_bucket)) || (this.type == 6 && has(this.tigris_bucket)) || (this.type == 7 && has(this.s3_compatible_bucket))\x1a\x9e\x03\n" +
-	")storage_location_reference.default_prefix\x12^Use a bucket or container folder without leading slashes, empty components, or dot components.\x1a\x90\x02this.default_prefix == '' || (!has(this.local) && !this.default_prefix.startsWith('/') && !this.default_prefix.contains('//') && this.default_prefix.split('/').all(p, p != '.' && p != '..') && (this.default_prefix.endsWith('/') || size(bytes(this.default_prefix)) < 4096))\"`\n" +
+	"\x0edefault_prefix\x18\t \x01(\tB\x11\xbaH\tr\a(\x80 \xba\x01\x01\x00\xaa\x01\x02\b\x01R\rdefaultPrefix\x12^\n" +
+	"\x15tilebox_hosted_bucket\x18\n" +
+	" \x01(\v2*.workflows.v1.TileboxHostedBucketReferenceR\x13tileboxHostedBucket:\xeb\a\xbaH\xe7\a\x1a\xca\x03\n" +
+	"\x1fstorage_location_reference.type\x123The storage type must match the provider reference.\x1a\xf1\x02(this.type == 1 && has(this.gcs_bucket)) || (this.type == 2 && has(this.aws_s3_bucket)) || (this.type == 3 && has(this.local)) || (this.type == 4 && has(this.azure_blob)) || (this.type == 5 && has(this.r2_bucket)) || (this.type == 6 && has(this.tigris_bucket)) || (this.type == 7 && has(this.s3_compatible_bucket)) || (this.type == 8 && has(this.tilebox_hosted_bucket))\x1a\x9e\x03\n" +
+	")storage_location_reference.default_prefix\x12^Use a bucket or container folder without leading slashes, empty components, or dot components.\x1a\x90\x02this.default_prefix == '' || (!has(this.local) && !this.default_prefix.startsWith('/') && !this.default_prefix.contains('//') && this.default_prefix.split('/').all(p, p != '.' && p != '..') && (this.default_prefix.endsWith('/') || size(bytes(this.default_prefix)) < 4096))\"w\n" +
 	"\raws_s3_bucket\n" +
 	"\n" +
 	"gcs_bucket\n" +
@@ -3956,7 +5237,8 @@ const file_workflows_v1_storage_location_proto_rawDesc = "" +
 	"\x05local\n" +
 	"\x14s3_compatible_bucket\n" +
 	"\tr2_bucket\n" +
-	"\rtigris_bucket\x10\x01\"\x8e\x02\n" +
+	"\rtigris_bucket\n" +
+	"\x15tilebox_hosted_bucket\x10\x01\"\x8e\x02\n" +
 	"\x1bS3CompatibleBucketReference\x12\"\n" +
 	"\x06bucket\x18\x01 \x01(\tB\n" +
 	"\xbaH\ar\x05 \x01(\xff\x01R\x06bucket\x12>\n" +
@@ -3970,7 +5252,19 @@ const file_workflows_v1_storage_location_proto_rawDesc = "" +
 	"\x06access\x18\x03 \x01(\v2\x1d.workflows.v1.R2StorageAccessR\x06access\"u\n" +
 	"\x15TigrisBucketReference\x12!\n" +
 	"\x06bucket\x18\x01 \x01(\tB\t\xbaH\x06r\x04 \x01(?R\x06bucket\x129\n" +
-	"\x06access\x18\x02 \x01(\v2!.workflows.v1.TigrisStorageAccessR\x06access\"\xbe\x01\n" +
+	"\x06access\x18\x02 \x01(\v2!.workflows.v1.TigrisStorageAccessR\x06access\"\xee\x02\n" +
+	"\x1aTileboxHostedLifecycleRule\x12\x99\x02\n" +
+	"\x06prefix\x18\x01 \x01(\tB\x80\x02\xbaH\xfc\x01\xba\x01\xef\x01\n" +
+	"$tilebox_hosted_lifecycle_rule.prefix\x12WUse a relative key prefix without leading slashes, empty components, or dot components.\x1anthis == '' || (!this.startsWith('/') && !this.contains('//') && this.split('/').all(p, p != '.' && p != '..'))r\a(\x80 \xba\x01\x01\x00R\x06prefix\x124\n" +
+	"\x0fexpiration_days\x18\x02 \x01(\x05B\v\xbaH\b\x1a\x06\x18\x94\x9d\x02(\x01R\x0eexpirationDays\"\x99\x02\n" +
+	"\x1bTileboxHostedLifecycleRules\x12H\n" +
+	"\x05rules\x18\x01 \x03(\v2(.workflows.v1.TileboxHostedLifecycleRuleB\b\xbaH\x05\x92\x01\x02\x10\n" +
+	"R\x05rules:\xaf\x01\xbaH\xab\x01\x1a\xa8\x01\n" +
+	".tilebox_hosted_lifecycle_rules.unique_prefixes\x12+Lifecycle rules must use distinct prefixes.\x1aIthis.rules.all(r, this.rules.filter(x, x.prefix == r.prefix).size() == 1)\"\xdb\x01\n" +
+	"\x1cTileboxHostedBucketReference\x12\x1b\n" +
+	"\x06bucket\x18\x01 \x01(\tB\x03\xe0A\x03R\x06bucket\x12J\n" +
+	"\x06region\x18\x02 \x01(\x0e2(.workflows.v1.TileboxHostedStorageRegionB\b\xbaH\x05\x82\x01\x02\x10\x01R\x06region\x12R\n" +
+	"\x0flifecycle_rules\x18\x03 \x01(\v2).workflows.v1.TileboxHostedLifecycleRulesR\x0elifecycleRules\"\xbe\x01\n" +
 	"\x14AWSS3BucketReference\x12!\n" +
 	"\x06bucket\x18\x01 \x01(\tB\t\xbaH\x06r\x04 \x01(?R\x06bucket\x12\"\n" +
 	"\x06region\x18\x02 \x01(\tB\n" +
@@ -3999,33 +5293,35 @@ const file_workflows_v1_storage_location_proto_rawDesc = "" +
 	"\rautomation_id\x18\x02 \x01(\v2\x0e.tilebox.v1.IDR\fautomationId\x12!\n" +
 	"\fglob_pattern\x18\x03 \x01(\tR\vglobPattern\"R\n" +
 	"\rTriggeredJobs\x12A\n" +
-	"\x0etriggered_jobs\x18\x01 \x03(\v2\x1a.workflows.v1.TriggeredJobR\rtriggeredJobs\"\xc1\x01\n" +
+	"\x0etriggered_jobs\x18\x01 \x03(\v2\x1a.workflows.v1.TriggeredJobR\rtriggeredJobs\"\xca\x01\n" +
 	"\x1cCreateStorageLocationRequest\x12\x1e\n" +
 	"\x04name\x18\x01 \x01(\tB\n" +
 	"\xbaH\ar\x05 \x01(\x80\bR\x04name\x12L\n" +
-	"\treference\x18\x02 \x01(\v2&.workflows.v1.StorageLocationReferenceB\x06\xbaH\x03\xc8\x01\x01R\treference\x123\n" +
-	"\x04slug\x18\x03 \x01(\tB\x1f\xbaH\x17r\x15\x10\x01\x18d2\x0f^[A-Za-z0-9-]*$\xaa\x01\x02\b\x01R\x04slug\"\x83\x01\n" +
+	"\treference\x18\x02 \x01(\v2&.workflows.v1.StorageLocationReferenceB\x06\xbaH\x03\xc8\x01\x01R\treference\x12<\n" +
+	"\x04slug\x18\x03 \x01(\tB(\xbaH r\x1e\x10\x01\x18d2\x0f^[A-Za-z0-9-]*$Z\adefault\xaa\x01\x02\b\x01R\x04slug\"\x83\x01\n" +
 	"\x19GetStorageLocationRequest\x12\x1e\n" +
 	"\x02id\x18\x01 \x01(\v2\x0e.tilebox.v1.IDR\x02id\x123\n" +
 	"\x04slug\x18\x02 \x01(\tB\x1f\xbaH\x17r\x15\x10\x01\x18d2\x0f^[A-Za-z0-9-]*$\xaa\x01\x02\b\x01R\x04slug:\x11\xbaH\x0e\"\f\n" +
 	"\x02id\n" +
 	"\x04slug\x10\x01\"N\n" +
 	"\x1cDeleteStorageLocationRequest\x12.\n" +
-	"\x04slug\x18\x01 \x01(\tB\x1a\xbaH\x17r\x15\x10\x01\x18d2\x0f^[A-Za-z0-9-]*$R\x04slug\"\xc0\x03\n" +
+	"\x04slug\x18\x01 \x01(\tB\x1a\xbaH\x17r\x15\x10\x01\x18d2\x0f^[A-Za-z0-9-]*$R\x04slug\"\x99\x05\n" +
 	"\x18TestStorageAccessRequest\x123\n" +
 	"\x04slug\x18\x01 \x01(\tB\x1f\xbaH\x17r\x15\x10\x01\x18d2\x0f^[A-Za-z0-9-]*$\xaa\x01\x02\b\x01R\x04slug\x12\xd4\x01\n" +
 	"\n" +
 	"object_key\x18\x02 \x01(\tB\xb4\x01\xbaH\xab\x01\xba\x01\x9c\x01\n" +
 	"\x1estorage_access_test.object_key\x12@Use a relative object key without empty, '.' or '..' components.\x1a8this.split('/').all(p, p != '' && p != '.' && p != '..')r\t \x01(\x80 \xba\x01\x01\x00\xaa\x01\x02\b\x01R\tobjectKey\x12V\n" +
 	"\x0ecreate_request\x18\x03 \x01(\v2*.workflows.v1.CreateStorageLocationRequestB\x03\xe0A\x04R\rcreateRequest\x12!\n" +
-	"\fverify_write\x18\x04 \x01(\bR\vverifyWrite:\x1d\xbaH\x1a\"\x18\n" +
+	"\fverify_write\x18\x04 \x01(\bR\vverifyWrite:\xf5\x01\xbaH\xf1\x01\x1a\xd4\x01\n" +
+	" test_storage_access.hosted_draft\x12BTilebox-hosted storage locations cannot be tested before creation.\x1al!(has(this.create_request) && has(this.create_request.reference) && this.create_request.reference.type == 8)\"\x18\n" +
 	"\x04slug\n" +
-	"\x0ecreate_request\x10\x01\"\x8d\x01\n" +
+	"\x0ecreate_request\x10\x01\"\xa8\x01\n" +
 	"\x19TestStorageAccessResponse\x12\x19\n" +
 	"\x04list\x18\x01 \x01(\bB\x05\xaa\x01\x02\b\x01R\x04list\x12\x19\n" +
 	"\x04read\x18\x02 \x01(\bB\x05\xaa\x01\x02\b\x01R\x04read\x12\x1b\n" +
 	"\x05write\x18\x03 \x01(\bB\x05\xaa\x01\x02\b\x01R\x05write\x12\x1d\n" +
-	"\x06delete\x18\x04 \x01(\bB\x05\xaa\x01\x02\b\x01R\x06delete\"\xe3\x01\n" +
+	"\x06delete\x18\x04 \x01(\bB\x05\xaa\x01\x02\b\x01R\x06delete\x12\x19\n" +
+	"\x04cors\x18\x05 \x01(\bB\x05\xaa\x01\x02\b\x01R\x04cors\"\xe3\x01\n" +
 	"\x19ListStorageObjectsRequest\x12.\n" +
 	"\x04slug\x18\x01 \x01(\tB\x1a\xbaH\x17r\x15\x10\x01\x18d2\x0f^[A-Za-z0-9-]*$R\x04slug\x12$\n" +
 	"\x06prefix\x18\x02 \x01(\tB\f\xbaH\tr\a(\x80 \xba\x01\x01\x00R\x06prefix\x12(\n" +
@@ -4042,7 +5338,58 @@ const file_workflows_v1_storage_location_proto_rawDesc = "" +
 	"\x1aListStorageObjectsResponse\x125\n" +
 	"\aobjects\x18\x01 \x03(\v2\x1b.workflows.v1.StorageObjectR\aobjects\x12'\n" +
 	"\x0fcommon_prefixes\x18\x02 \x03(\tR\x0ecommonPrefixes\x12&\n" +
-	"\x0fnext_page_token\x18\x03 \x01(\tR\rnextPageToken\"\xaf\x02\n" +
+	"\x0fnext_page_token\x18\x03 \x01(\tR\rnextPageToken\"\xf4\x02\n" +
+	"\x1dCreateStorageObjectURLRequest\x12\x1e\n" +
+	"\x02id\x18\x01 \x01(\v2\x0e.tilebox.v1.IDR\x02id\x123\n" +
+	"\x04slug\x18\x02 \x01(\tB\x1f\xbaH\x17r\x15\x10\x01\x18d2\x0f^[A-Za-z0-9-]*$\xaa\x01\x02\b\x01R\x04slug\x12\xce\x01\n" +
+	"\n" +
+	"object_key\x18\x03 \x01(\tB\xae\x01\xbaH\xaa\x01\xba\x01\x9b\x01\n" +
+	"\x1dstorage_object_url.object_key\x12@Use a relative object key without empty, '.' or '..' components.\x1a8this.split('/').all(p, p != '' && p != '.' && p != '..')r\t \x01(\x80 \xba\x01\x01\x00R\tobjectKey\x12\x1a\n" +
+	"\bdownload\x18\x04 \x01(\bR\bdownload:\x11\xbaH\x0e\"\f\n" +
+	"\x02id\n" +
+	"\x04slug\x10\x01\"m\n" +
+	"\x1eCreateStorageObjectURLResponse\x12\x10\n" +
+	"\x03url\x18\x01 \x01(\tR\x03url\x129\n" +
+	"\n" +
+	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\xfa\x03\n" +
+	"\x13StorageUploadObject\x12\xd1\x01\n" +
+	"\n" +
+	"object_key\x18\x01 \x01(\tB\xb1\x01\xbaH\xad\x01\xba\x01\x9e\x01\n" +
+	" storage_upload_object.object_key\x12@Use a relative object key without empty, '.' or '..' components.\x1a8this.split('/').all(p, p != '' && p != '.' && p != '..')r\t \x01(\x80 \xba\x01\x01\x00R\tobjectKey\x12<\n" +
+	"\x0econtent_length\x18\x02 \x01(\x03B\x15\xbaH\r\xc8\x01\x01\"\b\x18\x80\x80\x80\x80\x14(\x00\xaa\x01\x02\b\x01R\rcontentLength\x12\xd0\x01\n" +
+	"\fcontent_type\x18\x03 \x01(\tB\xac\x01\xbaH\xa8\x01\xba\x01\x9f\x01\n" +
+	"\"storage_upload_object.content_type\x121Content-Type must not contain control characters.\x1aF!this.contains('\\r') && !this.contains('\\n') && !this.contains('\\x00')r\x03(\x80\x02R\vcontentType\"\xd0\x02\n" +
+	"\x1eCreateStorageUploadURLsRequest\x12.\n" +
+	"\x04slug\x18\x01 \x01(\tB\x1a\xbaH\x17r\x15\x10\x01\x18d2\x0f^[A-Za-z0-9-]*$R\x04slug\x12H\n" +
+	"\aobjects\x18\x02 \x03(\v2!.workflows.v1.StorageUploadObjectB\v\xbaH\b\x92\x01\x05\b\x01\x10\xc8\x01R\aobjects:\xb3\x01\xbaH\xaf\x01\x1a\xac\x01\n" +
+	"-create_storage_upload_urls.unique_object_keys\x12$Upload object keys must be distinct.\x1aUthis.objects.all(o, this.objects.filter(x, x.object_key == o.object_key).size() == 1)\"\x81\x02\n" +
+	"\x10StorageUploadURL\x12\x1d\n" +
+	"\n" +
+	"object_key\x18\x01 \x01(\tR\tobjectKey\x12\x10\n" +
+	"\x03url\x18\x02 \x01(\tR\x03url\x129\n" +
+	"\n" +
+	"expires_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12E\n" +
+	"\aheaders\x18\x04 \x03(\v2+.workflows.v1.StorageUploadURL.HeadersEntryR\aheaders\x1a:\n" +
+	"\fHeadersEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"[\n" +
+	"\x1fCreateStorageUploadURLsResponse\x128\n" +
+	"\auploads\x18\x01 \x03(\v2\x1e.workflows.v1.StorageUploadURLR\auploads\"\xc0\x05\n" +
+	"\x1bDeleteStorageObjectsRequest\x12.\n" +
+	"\x04slug\x18\x01 \x01(\tB\x1a\xbaH\x17r\x15\x10\x01\x18d2\x0f^[A-Za-z0-9-]*$R\x04slug\x12\xe8\x01\n" +
+	"\vobject_keys\x18\x02 \x03(\tB\xc6\x01\xbaH\xc2\x01\xba\x01\xa9\x01\n" +
+	"\"delete_storage_objects.object_keys\x12?Use relative object keys without empty, '.' or '..' components.\x1aBthis.all(k, k.split('/').all(p, p != '' && p != '.' && p != '..'))\x92\x01\x12\x10\xe8\a\x18\x01\"\vr\t \x01(\x80 \xba\x01\x01\x00R\n" +
+	"objectKeys\x12\xba\x02\n" +
+	"\x06prefix\x18\x03 \x01(\tB\xa1\x02\xbaH\x98\x02\xba\x01\x89\x02\n" +
+	"\x1ddelete_storage_objects.prefix\x12rUse a non-empty relative folder prefix ending in '/' without leading slashes, empty components, or dot components.\x1atthis.endsWith('/') && !this.startsWith('/') && !this.contains('//') && this.split('/').all(p, p != '.' && p != '..')r\t \x02(\x80 \xba\x01\x01\x00\xaa\x01\x02\b\x01R\x06prefix\x12+\n" +
+	"\vmax_objects\x18\x04 \x01(\x05B\n" +
+	"\xbaH\a\x1a\x05\x18\x90N(\x00R\n" +
+	"maxObjects:\x1c\xbaH\x19\"\x17\n" +
+	"\vobject_keys\n" +
+	"\x06prefix\x10\x01\"^\n" +
+	"\x1cDeleteStorageObjectsResponse\x12#\n" +
+	"\rdeleted_count\x18\x01 \x01(\x03R\fdeletedCount\x12\x19\n" +
+	"\bhas_more\x18\x02 \x01(\bR\ahasMore\"\xaf\x02\n" +
 	"\x1cUpdateStorageLocationRequest\x12.\n" +
 	"\x04slug\x18\x01 \x01(\tB\x1a\xbaH\x17r\x15\x10\x01\x18d2\x0f^[A-Za-z0-9-]*$R\x04slug\x12#\n" +
 	"\x04name\x18\x02 \x01(\tB\x0f\xbaH\ar\x05 \x01(\x80\b\xaa\x01\x02\b\x01R\x04name\x12D\n" +
@@ -4061,7 +5408,7 @@ const file_workflows_v1_storage_location_proto_rawDesc = "" +
 	"!AzureEventGridStorageSubscription\x127\n" +
 	"\x15webhook_secret_header\x18\x01 \x01(\tB\x03\xe0A\x03R\x13webhookSecretHeader\x12*\n" +
 	"\x0ewebhook_secret\x18\x02 \x01(\tB\x03\xe0A\x03R\rwebhookSecret\x123\n" +
-	"\x13webhook_secret_hash\x18\x03 \x01(\fB\x03\xe0A\x03R\x11webhookSecretHash\"\xa0\a\n" +
+	"\x13webhook_secret_hash\x18\x03 \x01(\fB\x03\xe0A\x03R\x11webhookSecretHash\"\xb4\a\n" +
 	"\x13StorageSubscription\x12#\n" +
 	"\x02id\x18\x01 \x01(\v2\x0e.tilebox.v1.IDB\x03\xe0A\x03R\x02id\x12N\n" +
 	"\x15storage_location_slug\x18\x02 \x01(\tB\x1a\xbaH\x17r\x15\x10\x01\x18d2\x0f^[A-Za-z0-9-]*$R\x13storageLocationSlug\x12E\n" +
@@ -4072,15 +5419,14 @@ const file_workflows_v1_storage_location_proto_rawDesc = "" +
 	"created_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampB\x03\xe0A\x03R\tcreatedAt\x12@\n" +
 	"\aaws_sns\x18\a \x01(\v2'.workflows.v1.AWSSNSStorageSubscriptionR\x06awsSns\x12R\n" +
 	"\rgoogle_pubsub\x18\b \x01(\v2-.workflows.v1.GooglePubSubStorageSubscriptionR\fgooglePubsub\x12Y\n" +
-	"\x10azure_event_grid\x18\t \x01(\v2/.workflows.v1.AzureEventGridStorageSubscriptionR\x0eazureEventGrid:\xfa\x02\xbaH\xf6\x02\x1a\xc7\x02\n" +
-	"\x19storage_subscription.type\x12<The subscription type must match the delivery configuration.\x1a\xeb\x01(this.type == 1 && has(this.aws_sns)) || (this.type == 2 && has(this.google_pubsub)) || (this.type == 3 && has(this.azure_event_grid)) || (this.type == 4 && !has(this.aws_sns) && !has(this.google_pubsub) && !has(this.azure_event_grid))\"*\n" +
+	"\x10azure_event_grid\x18\t \x01(\v2/.workflows.v1.AzureEventGridStorageSubscriptionR\x0eazureEventGrid:\x8e\x03\xbaH\x8a\x03\x1a\xdb\x02\n" +
+	"\x19storage_subscription.type\x12<The subscription type must match the delivery configuration.\x1a\xff\x01(this.type == 1 && has(this.aws_sns)) || (this.type == 2 && has(this.google_pubsub)) || (this.type == 3 && has(this.azure_event_grid)) || ((this.type == 4 || this.type == 5) && !has(this.aws_sns) && !has(this.google_pubsub) && !has(this.azure_event_grid))\"*\n" +
 	"\aaws_sns\n" +
 	"\rgoogle_pubsub\n" +
-	"\x10azure_event_grid\"\xb6\x06\n" +
+	"\x10azure_event_grid\"\xb8\x06\n" +
 	" CreateStorageSubscriptionRequest\x12N\n" +
-	"\x15storage_location_slug\x18\x01 \x01(\tB\x1a\xbaH\x17r\x15\x10\x01\x18d2\x0f^[A-Za-z0-9-]*$R\x13storageLocationSlug\x12E\n" +
-	"\x04type\x18\x02 \x01(\x0e2%.workflows.v1.StorageSubscriptionTypeB\n" +
-	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\x04type\x12@\n" +
+	"\x15storage_location_slug\x18\x01 \x01(\tB\x1a\xbaH\x17r\x15\x10\x01\x18d2\x0f^[A-Za-z0-9-]*$R\x13storageLocationSlug\x12G\n" +
+	"\x04type\x18\x02 \x01(\x0e2%.workflows.v1.StorageSubscriptionTypeB\f\xbaH\t\x82\x01\x06\x10\x01 \x00 \x05R\x04type\x12@\n" +
 	"\aaws_sns\x18\x03 \x01(\v2'.workflows.v1.AWSSNSStorageSubscriptionR\x06awsSns\x12R\n" +
 	"\rgoogle_pubsub\x18\x04 \x01(\v2-.workflows.v1.GooglePubSubStorageSubscriptionR\fgooglePubsub\x12Y\n" +
 	"\x10azure_event_grid\x18\x05 \x01(\v2/.workflows.v1.AzureEventGridStorageSubscriptionR\x0eazureEventGrid:\x89\x03\xbaH\x85\x03\x1a\xd6\x02\n" +
@@ -4124,7 +5470,7 @@ const file_workflows_v1_storage_location_proto_rawDesc = "" +
 	"\x13storage_location_id\x18\x01 \x01(\v2\x0e.tilebox.v1.IDR\x11storageLocationId\x122\n" +
 	"\x04type\x18\x02 \x01(\x0e2\x1e.workflows.v1.StorageEventTypeR\x04type\x12\x1d\n" +
 	"\n" +
-	"object_key\x18\x03 \x01(\tR\tobjectKey*\xe8\x01\n" +
+	"object_key\x18\x03 \x01(\tR\tobjectKey*\x89\x02\n" +
 	"\vStorageType\x12\x1c\n" +
 	"\x18STORAGE_TYPE_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10STORAGE_TYPE_GCS\x10\x01\x12\x17\n" +
@@ -4133,17 +5479,25 @@ const file_workflows_v1_storage_location_proto_rawDesc = "" +
 	"\x17STORAGE_TYPE_AZURE_BLOB\x10\x04\x12\x1e\n" +
 	"\x1aSTORAGE_TYPE_CLOUDFLARE_R2\x10\x05\x12\x17\n" +
 	"\x13STORAGE_TYPE_TIGRIS\x10\x06\x12\x1e\n" +
-	"\x1aSTORAGE_TYPE_S3_COMPATIBLE\x10\a*\xf3\x01\n" +
+	"\x1aSTORAGE_TYPE_S3_COMPATIBLE\x10\a\x12\x1f\n" +
+	"\x1bSTORAGE_TYPE_TILEBOX_HOSTED\x10\b*\xaf\x02\n" +
+	"\x1aTileboxHostedStorageRegion\x12-\n" +
+	")TILEBOX_HOSTED_STORAGE_REGION_UNSPECIFIED\x10\x00\x12,\n" +
+	"(TILEBOX_HOSTED_STORAGE_REGION_EU_CENTRAL\x10\x01\x12)\n" +
+	"%TILEBOX_HOSTED_STORAGE_REGION_US_EAST\x10\x02\x12)\n" +
+	"%TILEBOX_HOSTED_STORAGE_REGION_US_WEST\x10\x03\x12.\n" +
+	"*TILEBOX_HOSTED_STORAGE_REGION_AP_SOUTHEAST\x10\x04\x12.\n" +
+	"*TILEBOX_HOSTED_STORAGE_REGION_AP_NORTHEAST\x10\x05*\xa1\x02\n" +
 	"\x17StorageSubscriptionType\x12)\n" +
 	"%STORAGE_SUBSCRIPTION_TYPE_UNSPECIFIED\x10\x00\x12%\n" +
 	"!STORAGE_SUBSCRIPTION_TYPE_AWS_SNS\x10\x01\x12+\n" +
 	"'STORAGE_SUBSCRIPTION_TYPE_GOOGLE_PUBSUB\x10\x02\x12.\n" +
 	"*STORAGE_SUBSCRIPTION_TYPE_AZURE_EVENT_GRID\x10\x03\x12)\n" +
-	"%STORAGE_SUBSCRIPTION_TYPE_TILEBOX_CLI\x10\x04*V\n" +
+	"%STORAGE_SUBSCRIPTION_TYPE_TILEBOX_CLI\x10\x04\x12,\n" +
+	"(STORAGE_SUBSCRIPTION_TYPE_TILEBOX_HOSTED\x10\x05*V\n" +
 	"\x10StorageEventType\x12\"\n" +
 	"\x1eSTORAGE_EVENT_TYPE_UNSPECIFIED\x10\x00\x12\x1e\n" +
-	"\x1aSTORAGE_EVENT_TYPE_CREATED\x10\x012\xf5\n" +
-	"\n" +
+	"\x1aSTORAGE_EVENT_TYPE_CREATED\x10\x012\xd1\r\n" +
 	"\x16StorageLocationService\x12N\n" +
 	"\x14ListStorageLocations\x12\x16.google.protobuf.Empty\x1a\x1e.workflows.v1.StorageLocations\x12\\\n" +
 	"\x12GetStorageLocation\x12'.workflows.v1.GetStorageLocationRequest\x1a\x1d.workflows.v1.StorageLocation\x12b\n" +
@@ -4152,7 +5506,10 @@ const file_workflows_v1_storage_location_proto_rawDesc = "" +
 	"\x15DeleteStorageLocation\x12*.workflows.v1.DeleteStorageLocationRequest\x1a\x16.google.protobuf.Empty\x12d\n" +
 	"\x11TestStorageAccess\x12&.workflows.v1.TestStorageAccessRequest\x1a'.workflows.v1.TestStorageAccessResponse\x12q\n" +
 	"\x1aCreateStorageAccessSession\x12/.workflows.v1.CreateStorageAccessSessionRequest\x1a\".workflows.v1.StorageAccessSession\x12g\n" +
-	"\x12ListStorageObjects\x12'.workflows.v1.ListStorageObjectsRequest\x1a(.workflows.v1.ListStorageObjectsResponse\x12n\n" +
+	"\x12ListStorageObjects\x12'.workflows.v1.ListStorageObjectsRequest\x1a(.workflows.v1.ListStorageObjectsResponse\x12s\n" +
+	"\x16CreateStorageObjectURL\x12+.workflows.v1.CreateStorageObjectURLRequest\x1a,.workflows.v1.CreateStorageObjectURLResponse\x12v\n" +
+	"\x17CreateStorageUploadURLs\x12,.workflows.v1.CreateStorageUploadURLsRequest\x1a-.workflows.v1.CreateStorageUploadURLsResponse\x12m\n" +
+	"\x14DeleteStorageObjects\x12).workflows.v1.DeleteStorageObjectsRequest\x1a*.workflows.v1.DeleteStorageObjectsResponse\x12n\n" +
 	"\x19CreateStorageSubscription\x12..workflows.v1.CreateStorageSubscriptionRequest\x1a!.workflows.v1.StorageSubscription\x12m\n" +
 	"\x18ListStorageSubscriptions\x12-.workflows.v1.ListStorageSubscriptionsRequest\x1a\".workflows.v1.StorageSubscriptions\x12K\n" +
 	"\x16GetStorageSubscription\x12\x0e.tilebox.v1.ID\x1a!.workflows.v1.StorageSubscription\x12C\n" +
@@ -4161,143 +5518,175 @@ const file_workflows_v1_storage_location_proto_rawDesc = "" +
 	"\x13NotifyObjectCreated\x12(.workflows.v1.NotifyObjectCreatedRequest\x1a\x16.google.protobuf.EmptyB\xbf\x01\n" +
 	"\x10com.workflows.v1B\x14StorageLocationProtoP\x01Z?github.com/tilebox/tilebox-go/protogen/workflows/v1;workflowsv1\xa2\x02\x03WXX\xaa\x02\fWorkflows.V1\xca\x02\fWorkflows\\V1\xe2\x02\x18Workflows\\V1\\GPBMetadata\xea\x02\rWorkflows::V1\x92\x03\x02\b\x02b\beditionsp\xe8\a"
 
-var file_workflows_v1_storage_location_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_workflows_v1_storage_location_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
+var file_workflows_v1_storage_location_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
+var file_workflows_v1_storage_location_proto_msgTypes = make([]protoimpl.MessageInfo, 46)
 var file_workflows_v1_storage_location_proto_goTypes = []any{
 	(StorageType)(0),                             // 0: workflows.v1.StorageType
-	(StorageSubscriptionType)(0),                 // 1: workflows.v1.StorageSubscriptionType
-	(StorageEventType)(0),                        // 2: workflows.v1.StorageEventType
-	(*StorageLocation)(nil),                      // 3: workflows.v1.StorageLocation
-	(*StorageLocationReference)(nil),             // 4: workflows.v1.StorageLocationReference
-	(*S3CompatibleBucketReference)(nil),          // 5: workflows.v1.S3CompatibleBucketReference
-	(*R2BucketReference)(nil),                    // 6: workflows.v1.R2BucketReference
-	(*TigrisBucketReference)(nil),                // 7: workflows.v1.TigrisBucketReference
-	(*AWSS3BucketReference)(nil),                 // 8: workflows.v1.AWSS3BucketReference
-	(*GCSBucketReference)(nil),                   // 9: workflows.v1.GCSBucketReference
-	(*AzureBlobReference)(nil),                   // 10: workflows.v1.AzureBlobReference
-	(*LocalReference)(nil),                       // 11: workflows.v1.LocalReference
-	(*TriggeredJob)(nil),                         // 12: workflows.v1.TriggeredJob
-	(*TriggeredJobs)(nil),                        // 13: workflows.v1.TriggeredJobs
-	(*CreateStorageLocationRequest)(nil),         // 14: workflows.v1.CreateStorageLocationRequest
-	(*GetStorageLocationRequest)(nil),            // 15: workflows.v1.GetStorageLocationRequest
-	(*DeleteStorageLocationRequest)(nil),         // 16: workflows.v1.DeleteStorageLocationRequest
-	(*TestStorageAccessRequest)(nil),             // 17: workflows.v1.TestStorageAccessRequest
-	(*TestStorageAccessResponse)(nil),            // 18: workflows.v1.TestStorageAccessResponse
-	(*ListStorageObjectsRequest)(nil),            // 19: workflows.v1.ListStorageObjectsRequest
-	(*StorageObject)(nil),                        // 20: workflows.v1.StorageObject
-	(*ListStorageObjectsResponse)(nil),           // 21: workflows.v1.ListStorageObjectsResponse
-	(*UpdateStorageLocationRequest)(nil),         // 22: workflows.v1.UpdateStorageLocationRequest
-	(*AWSSNSStorageSubscription)(nil),            // 23: workflows.v1.AWSSNSStorageSubscription
-	(*GooglePubSubStorageSubscription)(nil),      // 24: workflows.v1.GooglePubSubStorageSubscription
-	(*AzureEventGridStorageSubscription)(nil),    // 25: workflows.v1.AzureEventGridStorageSubscription
-	(*StorageSubscription)(nil),                  // 26: workflows.v1.StorageSubscription
-	(*CreateStorageSubscriptionRequest)(nil),     // 27: workflows.v1.CreateStorageSubscriptionRequest
-	(*ListStorageSubscriptionsRequest)(nil),      // 28: workflows.v1.ListStorageSubscriptionsRequest
-	(*NotifyObjectCreatedRequest)(nil),           // 29: workflows.v1.NotifyObjectCreatedRequest
-	(*StorageSubscriptions)(nil),                 // 30: workflows.v1.StorageSubscriptions
-	(*StorageSubscriptionEvent)(nil),             // 31: workflows.v1.StorageSubscriptionEvent
-	(*ListStorageSubscriptionEventsRequest)(nil), // 32: workflows.v1.ListStorageSubscriptionEventsRequest
-	(*StorageSubscriptionEvents)(nil),            // 33: workflows.v1.StorageSubscriptionEvents
-	(*StorageLocations)(nil),                     // 34: workflows.v1.StorageLocations
-	(*TriggeredStorageEvent)(nil),                // 35: workflows.v1.TriggeredStorageEvent
-	(*v1.ID)(nil),                                // 36: tilebox.v1.ID
-	(*S3CompatibleStorageAccess)(nil),            // 37: workflows.v1.S3CompatibleStorageAccess
-	(*R2StorageAccess)(nil),                      // 38: workflows.v1.R2StorageAccess
-	(*TigrisStorageAccess)(nil),                  // 39: workflows.v1.TigrisStorageAccess
-	(*AWSS3StorageAccess)(nil),                   // 40: workflows.v1.AWSS3StorageAccess
-	(*GCSStorageAccess)(nil),                     // 41: workflows.v1.GCSStorageAccess
-	(*AzureBlobStorageAccess)(nil),               // 42: workflows.v1.AzureBlobStorageAccess
-	(*timestamppb.Timestamp)(nil),                // 43: google.protobuf.Timestamp
-	(*v1.Pagination)(nil),                        // 44: tilebox.v1.Pagination
-	(*emptypb.Empty)(nil),                        // 45: google.protobuf.Empty
-	(*CreateStorageAccessSessionRequest)(nil),    // 46: workflows.v1.CreateStorageAccessSessionRequest
-	(*StorageAccessSession)(nil),                 // 47: workflows.v1.StorageAccessSession
+	(TileboxHostedStorageRegion)(0),              // 1: workflows.v1.TileboxHostedStorageRegion
+	(StorageSubscriptionType)(0),                 // 2: workflows.v1.StorageSubscriptionType
+	(StorageEventType)(0),                        // 3: workflows.v1.StorageEventType
+	(*StorageLocationStats)(nil),                 // 4: workflows.v1.StorageLocationStats
+	(*StorageLocation)(nil),                      // 5: workflows.v1.StorageLocation
+	(*StorageLocationReference)(nil),             // 6: workflows.v1.StorageLocationReference
+	(*S3CompatibleBucketReference)(nil),          // 7: workflows.v1.S3CompatibleBucketReference
+	(*R2BucketReference)(nil),                    // 8: workflows.v1.R2BucketReference
+	(*TigrisBucketReference)(nil),                // 9: workflows.v1.TigrisBucketReference
+	(*TileboxHostedLifecycleRule)(nil),           // 10: workflows.v1.TileboxHostedLifecycleRule
+	(*TileboxHostedLifecycleRules)(nil),          // 11: workflows.v1.TileboxHostedLifecycleRules
+	(*TileboxHostedBucketReference)(nil),         // 12: workflows.v1.TileboxHostedBucketReference
+	(*AWSS3BucketReference)(nil),                 // 13: workflows.v1.AWSS3BucketReference
+	(*GCSBucketReference)(nil),                   // 14: workflows.v1.GCSBucketReference
+	(*AzureBlobReference)(nil),                   // 15: workflows.v1.AzureBlobReference
+	(*LocalReference)(nil),                       // 16: workflows.v1.LocalReference
+	(*TriggeredJob)(nil),                         // 17: workflows.v1.TriggeredJob
+	(*TriggeredJobs)(nil),                        // 18: workflows.v1.TriggeredJobs
+	(*CreateStorageLocationRequest)(nil),         // 19: workflows.v1.CreateStorageLocationRequest
+	(*GetStorageLocationRequest)(nil),            // 20: workflows.v1.GetStorageLocationRequest
+	(*DeleteStorageLocationRequest)(nil),         // 21: workflows.v1.DeleteStorageLocationRequest
+	(*TestStorageAccessRequest)(nil),             // 22: workflows.v1.TestStorageAccessRequest
+	(*TestStorageAccessResponse)(nil),            // 23: workflows.v1.TestStorageAccessResponse
+	(*ListStorageObjectsRequest)(nil),            // 24: workflows.v1.ListStorageObjectsRequest
+	(*StorageObject)(nil),                        // 25: workflows.v1.StorageObject
+	(*ListStorageObjectsResponse)(nil),           // 26: workflows.v1.ListStorageObjectsResponse
+	(*CreateStorageObjectURLRequest)(nil),        // 27: workflows.v1.CreateStorageObjectURLRequest
+	(*CreateStorageObjectURLResponse)(nil),       // 28: workflows.v1.CreateStorageObjectURLResponse
+	(*StorageUploadObject)(nil),                  // 29: workflows.v1.StorageUploadObject
+	(*CreateStorageUploadURLsRequest)(nil),       // 30: workflows.v1.CreateStorageUploadURLsRequest
+	(*StorageUploadURL)(nil),                     // 31: workflows.v1.StorageUploadURL
+	(*CreateStorageUploadURLsResponse)(nil),      // 32: workflows.v1.CreateStorageUploadURLsResponse
+	(*DeleteStorageObjectsRequest)(nil),          // 33: workflows.v1.DeleteStorageObjectsRequest
+	(*DeleteStorageObjectsResponse)(nil),         // 34: workflows.v1.DeleteStorageObjectsResponse
+	(*UpdateStorageLocationRequest)(nil),         // 35: workflows.v1.UpdateStorageLocationRequest
+	(*AWSSNSStorageSubscription)(nil),            // 36: workflows.v1.AWSSNSStorageSubscription
+	(*GooglePubSubStorageSubscription)(nil),      // 37: workflows.v1.GooglePubSubStorageSubscription
+	(*AzureEventGridStorageSubscription)(nil),    // 38: workflows.v1.AzureEventGridStorageSubscription
+	(*StorageSubscription)(nil),                  // 39: workflows.v1.StorageSubscription
+	(*CreateStorageSubscriptionRequest)(nil),     // 40: workflows.v1.CreateStorageSubscriptionRequest
+	(*ListStorageSubscriptionsRequest)(nil),      // 41: workflows.v1.ListStorageSubscriptionsRequest
+	(*NotifyObjectCreatedRequest)(nil),           // 42: workflows.v1.NotifyObjectCreatedRequest
+	(*StorageSubscriptions)(nil),                 // 43: workflows.v1.StorageSubscriptions
+	(*StorageSubscriptionEvent)(nil),             // 44: workflows.v1.StorageSubscriptionEvent
+	(*ListStorageSubscriptionEventsRequest)(nil), // 45: workflows.v1.ListStorageSubscriptionEventsRequest
+	(*StorageSubscriptionEvents)(nil),            // 46: workflows.v1.StorageSubscriptionEvents
+	(*StorageLocations)(nil),                     // 47: workflows.v1.StorageLocations
+	(*TriggeredStorageEvent)(nil),                // 48: workflows.v1.TriggeredStorageEvent
+	nil,                                          // 49: workflows.v1.StorageUploadURL.HeadersEntry
+	(*timestamppb.Timestamp)(nil),                // 50: google.protobuf.Timestamp
+	(*v1.ID)(nil),                                // 51: tilebox.v1.ID
+	(*S3CompatibleStorageAccess)(nil),            // 52: workflows.v1.S3CompatibleStorageAccess
+	(*R2StorageAccess)(nil),                      // 53: workflows.v1.R2StorageAccess
+	(*TigrisStorageAccess)(nil),                  // 54: workflows.v1.TigrisStorageAccess
+	(*AWSS3StorageAccess)(nil),                   // 55: workflows.v1.AWSS3StorageAccess
+	(*GCSStorageAccess)(nil),                     // 56: workflows.v1.GCSStorageAccess
+	(*AzureBlobStorageAccess)(nil),               // 57: workflows.v1.AzureBlobStorageAccess
+	(*v1.Pagination)(nil),                        // 58: tilebox.v1.Pagination
+	(*emptypb.Empty)(nil),                        // 59: google.protobuf.Empty
+	(*CreateStorageAccessSessionRequest)(nil),    // 60: workflows.v1.CreateStorageAccessSessionRequest
+	(*StorageAccessSession)(nil),                 // 61: workflows.v1.StorageAccessSession
 }
 var file_workflows_v1_storage_location_proto_depIdxs = []int32{
-	36, // 0: workflows.v1.StorageLocation.id:type_name -> tilebox.v1.ID
-	0,  // 1: workflows.v1.StorageLocation.type:type_name -> workflows.v1.StorageType
-	4,  // 2: workflows.v1.StorageLocation.reference:type_name -> workflows.v1.StorageLocationReference
-	8,  // 3: workflows.v1.StorageLocationReference.aws_s3_bucket:type_name -> workflows.v1.AWSS3BucketReference
-	9,  // 4: workflows.v1.StorageLocationReference.gcs_bucket:type_name -> workflows.v1.GCSBucketReference
-	10, // 5: workflows.v1.StorageLocationReference.azure_blob:type_name -> workflows.v1.AzureBlobReference
-	11, // 6: workflows.v1.StorageLocationReference.local:type_name -> workflows.v1.LocalReference
-	0,  // 7: workflows.v1.StorageLocationReference.type:type_name -> workflows.v1.StorageType
-	5,  // 8: workflows.v1.StorageLocationReference.s3_compatible_bucket:type_name -> workflows.v1.S3CompatibleBucketReference
-	6,  // 9: workflows.v1.StorageLocationReference.r2_bucket:type_name -> workflows.v1.R2BucketReference
-	7,  // 10: workflows.v1.StorageLocationReference.tigris_bucket:type_name -> workflows.v1.TigrisBucketReference
-	37, // 11: workflows.v1.S3CompatibleBucketReference.access:type_name -> workflows.v1.S3CompatibleStorageAccess
-	38, // 12: workflows.v1.R2BucketReference.access:type_name -> workflows.v1.R2StorageAccess
-	39, // 13: workflows.v1.TigrisBucketReference.access:type_name -> workflows.v1.TigrisStorageAccess
-	40, // 14: workflows.v1.AWSS3BucketReference.access:type_name -> workflows.v1.AWSS3StorageAccess
-	41, // 15: workflows.v1.GCSBucketReference.access:type_name -> workflows.v1.GCSStorageAccess
-	42, // 16: workflows.v1.AzureBlobReference.access:type_name -> workflows.v1.AzureBlobStorageAccess
-	36, // 17: workflows.v1.TriggeredJob.job_id:type_name -> tilebox.v1.ID
-	36, // 18: workflows.v1.TriggeredJob.automation_id:type_name -> tilebox.v1.ID
-	12, // 19: workflows.v1.TriggeredJobs.triggered_jobs:type_name -> workflows.v1.TriggeredJob
-	4,  // 20: workflows.v1.CreateStorageLocationRequest.reference:type_name -> workflows.v1.StorageLocationReference
-	36, // 21: workflows.v1.GetStorageLocationRequest.id:type_name -> tilebox.v1.ID
-	14, // 22: workflows.v1.TestStorageAccessRequest.create_request:type_name -> workflows.v1.CreateStorageLocationRequest
-	43, // 23: workflows.v1.StorageObject.last_modified:type_name -> google.protobuf.Timestamp
-	20, // 24: workflows.v1.ListStorageObjectsResponse.objects:type_name -> workflows.v1.StorageObject
-	4,  // 25: workflows.v1.UpdateStorageLocationRequest.reference:type_name -> workflows.v1.StorageLocationReference
-	36, // 26: workflows.v1.StorageSubscription.id:type_name -> tilebox.v1.ID
-	1,  // 27: workflows.v1.StorageSubscription.type:type_name -> workflows.v1.StorageSubscriptionType
-	43, // 28: workflows.v1.StorageSubscription.created_at:type_name -> google.protobuf.Timestamp
-	23, // 29: workflows.v1.StorageSubscription.aws_sns:type_name -> workflows.v1.AWSSNSStorageSubscription
-	24, // 30: workflows.v1.StorageSubscription.google_pubsub:type_name -> workflows.v1.GooglePubSubStorageSubscription
-	25, // 31: workflows.v1.StorageSubscription.azure_event_grid:type_name -> workflows.v1.AzureEventGridStorageSubscription
-	1,  // 32: workflows.v1.CreateStorageSubscriptionRequest.type:type_name -> workflows.v1.StorageSubscriptionType
-	23, // 33: workflows.v1.CreateStorageSubscriptionRequest.aws_sns:type_name -> workflows.v1.AWSSNSStorageSubscription
-	24, // 34: workflows.v1.CreateStorageSubscriptionRequest.google_pubsub:type_name -> workflows.v1.GooglePubSubStorageSubscription
-	25, // 35: workflows.v1.CreateStorageSubscriptionRequest.azure_event_grid:type_name -> workflows.v1.AzureEventGridStorageSubscription
-	36, // 36: workflows.v1.NotifyObjectCreatedRequest.storage_subscription_id:type_name -> tilebox.v1.ID
-	43, // 37: workflows.v1.NotifyObjectCreatedRequest.event_time:type_name -> google.protobuf.Timestamp
-	26, // 38: workflows.v1.StorageSubscriptions.subscriptions:type_name -> workflows.v1.StorageSubscription
-	36, // 39: workflows.v1.StorageSubscriptionEvent.id:type_name -> tilebox.v1.ID
-	2,  // 40: workflows.v1.StorageSubscriptionEvent.type:type_name -> workflows.v1.StorageEventType
-	43, // 41: workflows.v1.StorageSubscriptionEvent.event_time:type_name -> google.protobuf.Timestamp
-	43, // 42: workflows.v1.StorageSubscriptionEvent.received_at:type_name -> google.protobuf.Timestamp
-	12, // 43: workflows.v1.StorageSubscriptionEvent.triggered_jobs:type_name -> workflows.v1.TriggeredJob
-	36, // 44: workflows.v1.StorageSubscriptionEvent.storage_subscription_id:type_name -> tilebox.v1.ID
-	44, // 45: workflows.v1.ListStorageSubscriptionEventsRequest.page:type_name -> tilebox.v1.Pagination
-	31, // 46: workflows.v1.StorageSubscriptionEvents.events:type_name -> workflows.v1.StorageSubscriptionEvent
-	44, // 47: workflows.v1.StorageSubscriptionEvents.next_page:type_name -> tilebox.v1.Pagination
-	3,  // 48: workflows.v1.StorageLocations.locations:type_name -> workflows.v1.StorageLocation
-	36, // 49: workflows.v1.TriggeredStorageEvent.storage_location_id:type_name -> tilebox.v1.ID
-	2,  // 50: workflows.v1.TriggeredStorageEvent.type:type_name -> workflows.v1.StorageEventType
-	45, // 51: workflows.v1.StorageLocationService.ListStorageLocations:input_type -> google.protobuf.Empty
-	15, // 52: workflows.v1.StorageLocationService.GetStorageLocation:input_type -> workflows.v1.GetStorageLocationRequest
-	14, // 53: workflows.v1.StorageLocationService.CreateStorageLocation:input_type -> workflows.v1.CreateStorageLocationRequest
-	22, // 54: workflows.v1.StorageLocationService.UpdateStorageLocation:input_type -> workflows.v1.UpdateStorageLocationRequest
-	16, // 55: workflows.v1.StorageLocationService.DeleteStorageLocation:input_type -> workflows.v1.DeleteStorageLocationRequest
-	17, // 56: workflows.v1.StorageLocationService.TestStorageAccess:input_type -> workflows.v1.TestStorageAccessRequest
-	46, // 57: workflows.v1.StorageLocationService.CreateStorageAccessSession:input_type -> workflows.v1.CreateStorageAccessSessionRequest
-	19, // 58: workflows.v1.StorageLocationService.ListStorageObjects:input_type -> workflows.v1.ListStorageObjectsRequest
-	27, // 59: workflows.v1.StorageLocationService.CreateStorageSubscription:input_type -> workflows.v1.CreateStorageSubscriptionRequest
-	28, // 60: workflows.v1.StorageLocationService.ListStorageSubscriptions:input_type -> workflows.v1.ListStorageSubscriptionsRequest
-	36, // 61: workflows.v1.StorageLocationService.GetStorageSubscription:input_type -> tilebox.v1.ID
-	36, // 62: workflows.v1.StorageLocationService.DeleteStorageSubscription:input_type -> tilebox.v1.ID
-	32, // 63: workflows.v1.StorageLocationService.ListStorageSubscriptionEvents:input_type -> workflows.v1.ListStorageSubscriptionEventsRequest
-	29, // 64: workflows.v1.StorageLocationService.NotifyObjectCreated:input_type -> workflows.v1.NotifyObjectCreatedRequest
-	34, // 65: workflows.v1.StorageLocationService.ListStorageLocations:output_type -> workflows.v1.StorageLocations
-	3,  // 66: workflows.v1.StorageLocationService.GetStorageLocation:output_type -> workflows.v1.StorageLocation
-	3,  // 67: workflows.v1.StorageLocationService.CreateStorageLocation:output_type -> workflows.v1.StorageLocation
-	3,  // 68: workflows.v1.StorageLocationService.UpdateStorageLocation:output_type -> workflows.v1.StorageLocation
-	45, // 69: workflows.v1.StorageLocationService.DeleteStorageLocation:output_type -> google.protobuf.Empty
-	18, // 70: workflows.v1.StorageLocationService.TestStorageAccess:output_type -> workflows.v1.TestStorageAccessResponse
-	47, // 71: workflows.v1.StorageLocationService.CreateStorageAccessSession:output_type -> workflows.v1.StorageAccessSession
-	21, // 72: workflows.v1.StorageLocationService.ListStorageObjects:output_type -> workflows.v1.ListStorageObjectsResponse
-	26, // 73: workflows.v1.StorageLocationService.CreateStorageSubscription:output_type -> workflows.v1.StorageSubscription
-	30, // 74: workflows.v1.StorageLocationService.ListStorageSubscriptions:output_type -> workflows.v1.StorageSubscriptions
-	26, // 75: workflows.v1.StorageLocationService.GetStorageSubscription:output_type -> workflows.v1.StorageSubscription
-	45, // 76: workflows.v1.StorageLocationService.DeleteStorageSubscription:output_type -> google.protobuf.Empty
-	33, // 77: workflows.v1.StorageLocationService.ListStorageSubscriptionEvents:output_type -> workflows.v1.StorageSubscriptionEvents
-	45, // 78: workflows.v1.StorageLocationService.NotifyObjectCreated:output_type -> google.protobuf.Empty
-	65, // [65:79] is the sub-list for method output_type
-	51, // [51:65] is the sub-list for method input_type
-	51, // [51:51] is the sub-list for extension type_name
-	51, // [51:51] is the sub-list for extension extendee
-	0,  // [0:51] is the sub-list for field type_name
+	50, // 0: workflows.v1.StorageLocationStats.synced_at:type_name -> google.protobuf.Timestamp
+	51, // 1: workflows.v1.StorageLocation.id:type_name -> tilebox.v1.ID
+	0,  // 2: workflows.v1.StorageLocation.type:type_name -> workflows.v1.StorageType
+	6,  // 3: workflows.v1.StorageLocation.reference:type_name -> workflows.v1.StorageLocationReference
+	4,  // 4: workflows.v1.StorageLocation.stats:type_name -> workflows.v1.StorageLocationStats
+	13, // 5: workflows.v1.StorageLocationReference.aws_s3_bucket:type_name -> workflows.v1.AWSS3BucketReference
+	14, // 6: workflows.v1.StorageLocationReference.gcs_bucket:type_name -> workflows.v1.GCSBucketReference
+	15, // 7: workflows.v1.StorageLocationReference.azure_blob:type_name -> workflows.v1.AzureBlobReference
+	16, // 8: workflows.v1.StorageLocationReference.local:type_name -> workflows.v1.LocalReference
+	0,  // 9: workflows.v1.StorageLocationReference.type:type_name -> workflows.v1.StorageType
+	7,  // 10: workflows.v1.StorageLocationReference.s3_compatible_bucket:type_name -> workflows.v1.S3CompatibleBucketReference
+	8,  // 11: workflows.v1.StorageLocationReference.r2_bucket:type_name -> workflows.v1.R2BucketReference
+	9,  // 12: workflows.v1.StorageLocationReference.tigris_bucket:type_name -> workflows.v1.TigrisBucketReference
+	12, // 13: workflows.v1.StorageLocationReference.tilebox_hosted_bucket:type_name -> workflows.v1.TileboxHostedBucketReference
+	52, // 14: workflows.v1.S3CompatibleBucketReference.access:type_name -> workflows.v1.S3CompatibleStorageAccess
+	53, // 15: workflows.v1.R2BucketReference.access:type_name -> workflows.v1.R2StorageAccess
+	54, // 16: workflows.v1.TigrisBucketReference.access:type_name -> workflows.v1.TigrisStorageAccess
+	10, // 17: workflows.v1.TileboxHostedLifecycleRules.rules:type_name -> workflows.v1.TileboxHostedLifecycleRule
+	1,  // 18: workflows.v1.TileboxHostedBucketReference.region:type_name -> workflows.v1.TileboxHostedStorageRegion
+	11, // 19: workflows.v1.TileboxHostedBucketReference.lifecycle_rules:type_name -> workflows.v1.TileboxHostedLifecycleRules
+	55, // 20: workflows.v1.AWSS3BucketReference.access:type_name -> workflows.v1.AWSS3StorageAccess
+	56, // 21: workflows.v1.GCSBucketReference.access:type_name -> workflows.v1.GCSStorageAccess
+	57, // 22: workflows.v1.AzureBlobReference.access:type_name -> workflows.v1.AzureBlobStorageAccess
+	51, // 23: workflows.v1.TriggeredJob.job_id:type_name -> tilebox.v1.ID
+	51, // 24: workflows.v1.TriggeredJob.automation_id:type_name -> tilebox.v1.ID
+	17, // 25: workflows.v1.TriggeredJobs.triggered_jobs:type_name -> workflows.v1.TriggeredJob
+	6,  // 26: workflows.v1.CreateStorageLocationRequest.reference:type_name -> workflows.v1.StorageLocationReference
+	51, // 27: workflows.v1.GetStorageLocationRequest.id:type_name -> tilebox.v1.ID
+	19, // 28: workflows.v1.TestStorageAccessRequest.create_request:type_name -> workflows.v1.CreateStorageLocationRequest
+	50, // 29: workflows.v1.StorageObject.last_modified:type_name -> google.protobuf.Timestamp
+	25, // 30: workflows.v1.ListStorageObjectsResponse.objects:type_name -> workflows.v1.StorageObject
+	51, // 31: workflows.v1.CreateStorageObjectURLRequest.id:type_name -> tilebox.v1.ID
+	50, // 32: workflows.v1.CreateStorageObjectURLResponse.expires_at:type_name -> google.protobuf.Timestamp
+	29, // 33: workflows.v1.CreateStorageUploadURLsRequest.objects:type_name -> workflows.v1.StorageUploadObject
+	50, // 34: workflows.v1.StorageUploadURL.expires_at:type_name -> google.protobuf.Timestamp
+	49, // 35: workflows.v1.StorageUploadURL.headers:type_name -> workflows.v1.StorageUploadURL.HeadersEntry
+	31, // 36: workflows.v1.CreateStorageUploadURLsResponse.uploads:type_name -> workflows.v1.StorageUploadURL
+	6,  // 37: workflows.v1.UpdateStorageLocationRequest.reference:type_name -> workflows.v1.StorageLocationReference
+	51, // 38: workflows.v1.StorageSubscription.id:type_name -> tilebox.v1.ID
+	2,  // 39: workflows.v1.StorageSubscription.type:type_name -> workflows.v1.StorageSubscriptionType
+	50, // 40: workflows.v1.StorageSubscription.created_at:type_name -> google.protobuf.Timestamp
+	36, // 41: workflows.v1.StorageSubscription.aws_sns:type_name -> workflows.v1.AWSSNSStorageSubscription
+	37, // 42: workflows.v1.StorageSubscription.google_pubsub:type_name -> workflows.v1.GooglePubSubStorageSubscription
+	38, // 43: workflows.v1.StorageSubscription.azure_event_grid:type_name -> workflows.v1.AzureEventGridStorageSubscription
+	2,  // 44: workflows.v1.CreateStorageSubscriptionRequest.type:type_name -> workflows.v1.StorageSubscriptionType
+	36, // 45: workflows.v1.CreateStorageSubscriptionRequest.aws_sns:type_name -> workflows.v1.AWSSNSStorageSubscription
+	37, // 46: workflows.v1.CreateStorageSubscriptionRequest.google_pubsub:type_name -> workflows.v1.GooglePubSubStorageSubscription
+	38, // 47: workflows.v1.CreateStorageSubscriptionRequest.azure_event_grid:type_name -> workflows.v1.AzureEventGridStorageSubscription
+	51, // 48: workflows.v1.NotifyObjectCreatedRequest.storage_subscription_id:type_name -> tilebox.v1.ID
+	50, // 49: workflows.v1.NotifyObjectCreatedRequest.event_time:type_name -> google.protobuf.Timestamp
+	39, // 50: workflows.v1.StorageSubscriptions.subscriptions:type_name -> workflows.v1.StorageSubscription
+	51, // 51: workflows.v1.StorageSubscriptionEvent.id:type_name -> tilebox.v1.ID
+	3,  // 52: workflows.v1.StorageSubscriptionEvent.type:type_name -> workflows.v1.StorageEventType
+	50, // 53: workflows.v1.StorageSubscriptionEvent.event_time:type_name -> google.protobuf.Timestamp
+	50, // 54: workflows.v1.StorageSubscriptionEvent.received_at:type_name -> google.protobuf.Timestamp
+	17, // 55: workflows.v1.StorageSubscriptionEvent.triggered_jobs:type_name -> workflows.v1.TriggeredJob
+	51, // 56: workflows.v1.StorageSubscriptionEvent.storage_subscription_id:type_name -> tilebox.v1.ID
+	58, // 57: workflows.v1.ListStorageSubscriptionEventsRequest.page:type_name -> tilebox.v1.Pagination
+	44, // 58: workflows.v1.StorageSubscriptionEvents.events:type_name -> workflows.v1.StorageSubscriptionEvent
+	58, // 59: workflows.v1.StorageSubscriptionEvents.next_page:type_name -> tilebox.v1.Pagination
+	5,  // 60: workflows.v1.StorageLocations.locations:type_name -> workflows.v1.StorageLocation
+	51, // 61: workflows.v1.TriggeredStorageEvent.storage_location_id:type_name -> tilebox.v1.ID
+	3,  // 62: workflows.v1.TriggeredStorageEvent.type:type_name -> workflows.v1.StorageEventType
+	59, // 63: workflows.v1.StorageLocationService.ListStorageLocations:input_type -> google.protobuf.Empty
+	20, // 64: workflows.v1.StorageLocationService.GetStorageLocation:input_type -> workflows.v1.GetStorageLocationRequest
+	19, // 65: workflows.v1.StorageLocationService.CreateStorageLocation:input_type -> workflows.v1.CreateStorageLocationRequest
+	35, // 66: workflows.v1.StorageLocationService.UpdateStorageLocation:input_type -> workflows.v1.UpdateStorageLocationRequest
+	21, // 67: workflows.v1.StorageLocationService.DeleteStorageLocation:input_type -> workflows.v1.DeleteStorageLocationRequest
+	22, // 68: workflows.v1.StorageLocationService.TestStorageAccess:input_type -> workflows.v1.TestStorageAccessRequest
+	60, // 69: workflows.v1.StorageLocationService.CreateStorageAccessSession:input_type -> workflows.v1.CreateStorageAccessSessionRequest
+	24, // 70: workflows.v1.StorageLocationService.ListStorageObjects:input_type -> workflows.v1.ListStorageObjectsRequest
+	27, // 71: workflows.v1.StorageLocationService.CreateStorageObjectURL:input_type -> workflows.v1.CreateStorageObjectURLRequest
+	30, // 72: workflows.v1.StorageLocationService.CreateStorageUploadURLs:input_type -> workflows.v1.CreateStorageUploadURLsRequest
+	33, // 73: workflows.v1.StorageLocationService.DeleteStorageObjects:input_type -> workflows.v1.DeleteStorageObjectsRequest
+	40, // 74: workflows.v1.StorageLocationService.CreateStorageSubscription:input_type -> workflows.v1.CreateStorageSubscriptionRequest
+	41, // 75: workflows.v1.StorageLocationService.ListStorageSubscriptions:input_type -> workflows.v1.ListStorageSubscriptionsRequest
+	51, // 76: workflows.v1.StorageLocationService.GetStorageSubscription:input_type -> tilebox.v1.ID
+	51, // 77: workflows.v1.StorageLocationService.DeleteStorageSubscription:input_type -> tilebox.v1.ID
+	45, // 78: workflows.v1.StorageLocationService.ListStorageSubscriptionEvents:input_type -> workflows.v1.ListStorageSubscriptionEventsRequest
+	42, // 79: workflows.v1.StorageLocationService.NotifyObjectCreated:input_type -> workflows.v1.NotifyObjectCreatedRequest
+	47, // 80: workflows.v1.StorageLocationService.ListStorageLocations:output_type -> workflows.v1.StorageLocations
+	5,  // 81: workflows.v1.StorageLocationService.GetStorageLocation:output_type -> workflows.v1.StorageLocation
+	5,  // 82: workflows.v1.StorageLocationService.CreateStorageLocation:output_type -> workflows.v1.StorageLocation
+	5,  // 83: workflows.v1.StorageLocationService.UpdateStorageLocation:output_type -> workflows.v1.StorageLocation
+	59, // 84: workflows.v1.StorageLocationService.DeleteStorageLocation:output_type -> google.protobuf.Empty
+	23, // 85: workflows.v1.StorageLocationService.TestStorageAccess:output_type -> workflows.v1.TestStorageAccessResponse
+	61, // 86: workflows.v1.StorageLocationService.CreateStorageAccessSession:output_type -> workflows.v1.StorageAccessSession
+	26, // 87: workflows.v1.StorageLocationService.ListStorageObjects:output_type -> workflows.v1.ListStorageObjectsResponse
+	28, // 88: workflows.v1.StorageLocationService.CreateStorageObjectURL:output_type -> workflows.v1.CreateStorageObjectURLResponse
+	32, // 89: workflows.v1.StorageLocationService.CreateStorageUploadURLs:output_type -> workflows.v1.CreateStorageUploadURLsResponse
+	34, // 90: workflows.v1.StorageLocationService.DeleteStorageObjects:output_type -> workflows.v1.DeleteStorageObjectsResponse
+	39, // 91: workflows.v1.StorageLocationService.CreateStorageSubscription:output_type -> workflows.v1.StorageSubscription
+	43, // 92: workflows.v1.StorageLocationService.ListStorageSubscriptions:output_type -> workflows.v1.StorageSubscriptions
+	39, // 93: workflows.v1.StorageLocationService.GetStorageSubscription:output_type -> workflows.v1.StorageSubscription
+	59, // 94: workflows.v1.StorageLocationService.DeleteStorageSubscription:output_type -> google.protobuf.Empty
+	46, // 95: workflows.v1.StorageLocationService.ListStorageSubscriptionEvents:output_type -> workflows.v1.StorageSubscriptionEvents
+	59, // 96: workflows.v1.StorageLocationService.NotifyObjectCreated:output_type -> google.protobuf.Empty
+	80, // [80:97] is the sub-list for method output_type
+	63, // [63:80] is the sub-list for method input_type
+	63, // [63:63] is the sub-list for extension type_name
+	63, // [63:63] is the sub-list for extension extendee
+	0,  // [0:63] is the sub-list for field type_name
 }
 
 func init() { file_workflows_v1_storage_location_proto_init() }
@@ -4311,8 +5700,8 @@ func file_workflows_v1_storage_location_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_workflows_v1_storage_location_proto_rawDesc), len(file_workflows_v1_storage_location_proto_rawDesc)),
-			NumEnums:      3,
-			NumMessages:   33,
+			NumEnums:      4,
+			NumMessages:   46,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

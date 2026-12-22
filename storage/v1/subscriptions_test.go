@@ -103,6 +103,9 @@ func TestStorageSubscriptionProviders(t *testing.T) {
 		})
 	}
 	assert.Nil(t, protoToStorageSubscription(nil))
+	assert.Equal(t, &StorageSubscription{Type: StorageSubscriptionTypeTileboxHosted}, protoToStorageSubscription(workflowsv1.StorageSubscription_builder{
+		Type: workflowsv1.StorageSubscriptionType_STORAGE_SUBSCRIPTION_TYPE_TILEBOX_HOSTED,
+	}.Build()))
 	assert.Equal(t, StorageSubscriptionTypeUnspecified, protoToStorageSubscriptionType(workflowsv1.StorageSubscriptionType(99)))
 	assert.True(t, protoToStorageSubscription(&workflowsv1.StorageSubscription{}).CreatedAt.IsZero())
 }
