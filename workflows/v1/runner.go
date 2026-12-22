@@ -17,6 +17,8 @@ import (
 	obslogger "github.com/tilebox/tilebox-go/observability/logger"
 	tileboxv1 "github.com/tilebox/tilebox-go/protogen/tilebox/v1"
 	workflowsv1 "github.com/tilebox/tilebox-go/protogen/workflows/v1"
+	"github.com/tilebox/tilebox-go/storage/v1/bucket"
+	"github.com/tilebox/tilebox-go/workflows/v1/cache"
 	"github.com/tilebox/tilebox-go/workflows/v1/runner"
 	"github.com/tilebox/tilebox-go/workflows/v1/subtask"
 	"go.opentelemetry.io/otel"
@@ -119,6 +121,7 @@ type TaskRunner struct {
 	pollingRunner   *PollingTaskRunner
 	service         TaskService
 	taskDefinitions map[taskIdentifier]ExecutableTask
+	caches          *cache.Registry
 
 	cluster string
 	tracer  trace.Tracer
@@ -127,6 +130,10 @@ type TaskRunner struct {
 }
 
 func newTaskRunner(ctx context.Context, service TaskService, clusterClient ClusterClient, tracer trace.Tracer, options ...runner.Option) (*TaskRunner, error) {
+	return newTaskRunnerWithStorage(ctx, service, clusterClient, nil, tracer, options...)
+}
+
+func newTaskRunnerWithStorage(ctx context.Context, service TaskService, clusterClient ClusterClient, storageClient bucket.Client, tracer trace.Tracer, options ...runner.Option) (*TaskRunner, error) {
 	opts := &runner.Options{
 		ClusterSlug:   "",
 		Logger:        slog.Default(),
@@ -134,6 +141,11 @@ func newTaskRunner(ctx context.Context, service TaskService, clusterClient Clust
 	}
 	for _, option := range options {
 		option(opts)
+	}
+
+	caches, err := resolveRunnerCaches(opts, storageClient)
+	if err != nil {
+		return nil, err
 	}
 
 	cluster, err := clusterClient.Get(ctx, opts.ClusterSlug)
@@ -149,6 +161,7 @@ func newTaskRunner(ctx context.Context, service TaskService, clusterClient Clust
 	taskRunner := &TaskRunner{
 		service:         service,
 		taskDefinitions: make(map[taskIdentifier]ExecutableTask),
+		caches:          caches,
 
 		cluster: cluster.Slug,
 		tracer:  tracer,
@@ -157,6 +170,33 @@ func newTaskRunner(ctx context.Context, service TaskService, clusterClient Clust
 	}
 	taskRunner.pollingRunner = NewPollingTaskRunner(service, cluster.Slug, taskRunner, opts.Logger)
 	return taskRunner, nil
+}
+
+func resolveRunnerCaches(opts *runner.Options, storageClient bucket.Client) (*cache.Registry, error) {
+	if len(opts.NamedCaches) == 0 {
+		return cache.NewRegistry(map[string]cache.Target{
+			cache.DefaultName: cache.URI(cache.DefaultURI),
+		}, storageClient)
+	}
+
+	targets := make(map[string]cache.Target, len(opts.NamedCaches))
+	for _, named := range opts.NamedCaches {
+		if _, exists := targets[named.Name]; exists {
+			return nil, fmt.Errorf("duplicate cache name %q", named.Name)
+		}
+		targets[named.Name] = named.Target
+	}
+	return cache.NewRegistry(targets, storageClient)
+}
+
+// Close releases any storage buckets lazily opened by this runner's caches.
+// Close is idempotent and should be called after RunAll or RunForever returns.
+// Caller-supplied cache.Bucket(...) handles are not closed.
+func (t *TaskRunner) Close() error {
+	if t == nil || t.caches == nil {
+		return nil
+	}
+	return t.caches.Close()
 }
 
 // GetRegisteredTask looks up the registered ExecutableTask matching identifier's name and version.
@@ -379,7 +419,7 @@ func (e *taskExecutionContext) getSubTasks() *workflowsv1.TaskSubmissions {
 }
 
 func (t *TaskRunner) withTaskExecutionContext(ctx context.Context, task *workflowsv1.Task) context.Context {
-	return context.WithValue(ctx, contextKeyTaskExecution, &taskExecutionContext{
+	execCtx := context.WithValue(ctx, contextKeyTaskExecution, &taskExecutionContext{
 		CurrentTask:        task,
 		runner:             t,
 		subtasksMutex:      sync.Mutex{},
@@ -387,6 +427,10 @@ func (t *TaskRunner) withTaskExecutionContext(ctx context.Context, task *workflo
 		progressIndicators: make(map[string]*taskProgressIndicator),
 		progressMutex:      sync.Mutex{},
 	})
+	if t.caches != nil {
+		execCtx = cache.WithRegistry(execCtx, task.GetJob().GetId().AsUUID(), t.caches)
+	}
+	return execCtx
 }
 
 func getTaskExecutionContext(ctx context.Context) *taskExecutionContext {

@@ -34,12 +34,14 @@ func WithWriteAccess() Option {
 // OpenBucket opens a cloud location by slug. The caller must close the bucket.
 // Expiring credentials are refreshed automatically before expiry.
 // By default, delegated and hosted sessions use the location's configured permissions.
-// For local directories, use os.OpenRoot with the location's path.
+// For local directory locations, OpenBucket returns *LocalLocationError containing the directory path
+// (use os.OpenRoot with that path).
 func OpenBucket(ctx context.Context, client Client, slug string, options ...Option) (*blob.Bucket, error) {
 	return openBucket(ctx, client, slug, nil, options)
 }
 
-// OpenBucketByID opens a cloud location by UUID, with the same permission, renewal, and closing behavior as OpenBucket.
+// OpenBucketByID opens a cloud location by UUID, with the same permission, renewal, local-location error
+// (*LocalLocationError), and closing behavior as OpenBucket.
 // Credential refreshes use the same ID.
 func OpenBucketByID(ctx context.Context, client Client, id uuid.UUID, options ...Option) (*blob.Bucket, error) {
 	return openBucket(ctx, client, "", &id, options)
@@ -49,6 +51,7 @@ func OpenBucketByID(ctx context.Context, client Client, id uuid.UUID, options ..
 // or "tbx://<slug>/<prefix>" URI. When the URI includes a prefix, the returned
 // bucket is scoped to "<prefix>/" via blob.PrefixedBucket so keys are relative to
 // that prefix. Closing the returned bucket closes the underlying bucket.
+// For local directory locations, OpenURI returns *LocalLocationError containing the directory path.
 func OpenURI(ctx context.Context, client Client, uri string, options ...Option) (*blob.Bucket, error) {
 	slug, prefix, err := storage.ParseTBXLocationURI(uri)
 	if err != nil {

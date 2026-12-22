@@ -43,6 +43,15 @@
 - Avoid `init` functions; prefer explicit constructors.
 - Keep comments focused on intent/constraints, not restating obvious code.
 
+## API Reference Docs (`tilebox.com`)
+- Public Go symbols referenced in `tilebox.com` API docs are extracted by `tilebox.com/tooling/api-reference/extract_go.go` (run from `tilebox.com` via `npm run sync:api-reference -- --only go --go-src ../tilebox-go`).
+- Write structured godoc sections on exported functions, methods, and optioned constructors so the extractor can parse them:
+  - `Parameters:` followed by `- name: description` bullets matching parameter names.
+  - `Options:` followed by bullets naming option constructors (the extractor matches `With[A-Z]...` identifiers, so name functional options `With...`).
+  - `Returns:` paragraph or bullet list describing return values and error conditions.
+- Document every exported field on exported structs and every method on exported interfaces.
+- Avoid unexported methods on exported interfaces (for example, sealing interfaces): `extract_go.go` lists all methods declared on an interface, including unexported ones.
+
 ## Changelog
 - Describe the final, user-facing features, behavior changes, and significant fixes. Keep entries concise and focused on what users gain or need to change.
 - Treat `Unreleased` as an editable release summary. Refine, shorten, and consolidate existing entries as a feature evolves instead of adding a bullet for each incremental request or implementation step.
