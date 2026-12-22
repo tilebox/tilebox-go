@@ -32,7 +32,6 @@ type sessionTarget struct {
 	mode                                        storage.CredentialMode
 	provider, endpoint, bucket, region, account string
 	pathStyle, temporary, requesterPays         bool
-	sasScope                                    string
 }
 
 func targetOf(s *storage.AccessSession) (sessionTarget, error) {
@@ -59,14 +58,14 @@ func targetOf(s *storage.AccessSession) (sessionTarget, error) {
 		c := s.S3
 		target.mode = c.CredentialMode
 		if !s3Component.MatchString(c.Bucket) || c.Bucket == "." || c.Bucket == ".." || strings.HasPrefix(c.Bucket, "arn:") ||
-			!s3Component.MatchString(c.Region) || !validOrigin(c.Endpoint) || (c.SessionToken != "") != target.temporary {
+			!s3Component.MatchString(c.Region) || !validOrigin(c.Endpoint) {
 			return target, invalid
 		}
 		if target.mode == storage.CredentialTileboxManaged {
 			if c.AccessKeyID == "" || c.SecretAccessKey == "" {
 				return target, invalid
 			}
-		} else if c.AccessKeyID != "" || c.SecretAccessKey != "" || c.SessionToken != "" {
+		} else if c.AccessKeyID != "" || c.SecretAccessKey != "" || c.SessionToken != "" || target.temporary {
 			return target, invalid
 		}
 		if c.RequesterPays && target.mode == storage.CredentialAnonymous {
@@ -83,27 +82,11 @@ func targetOf(s *storage.AccessSession) (sessionTarget, error) {
 	case s.Azure != nil:
 		c := s.Azure
 		target.mode = c.CredentialMode
-		if !validOrigin(c.Endpoint) || !accountName.MatchString(c.AccountName) || !bucketName.MatchString(c.Container) || !target.validToken(c.SASToken) {
+		if !validOrigin(c.Endpoint) || !accountName.MatchString(c.AccountName) || !bucketName.MatchString(c.Container) ||
+			!target.validToken(c.SASToken) || strings.HasPrefix(c.SASToken, "?") {
 			return target, invalid
 		}
 		target.provider, target.endpoint, target.bucket, target.account = "azure", c.Endpoint, c.Container, c.AccountName
-		if !target.temporary {
-			break
-		}
-		values, err := url.ParseQuery(c.SASToken)
-		if err != nil || strings.HasPrefix(c.SASToken, "?") || len(values["sig"]) != 1 || values.Get("sig") == "" {
-			return target, invalid
-		}
-		scope := url.Values{}
-		for _, key := range []string{"sp", "sr", "spr", "sip"} {
-			if len(values[key]) > 1 {
-				return target, invalid
-			}
-			if values.Has(key) {
-				scope.Set(key, values.Get(key))
-			}
-		}
-		target.sasScope = scope.Encode()
 	}
 	switch target.mode {
 	case storage.CredentialAnonymous, storage.CredentialClientManaged, storage.CredentialTileboxManaged:
@@ -117,7 +100,7 @@ func targetOf(s *storage.AccessSession) (sessionTarget, error) {
 
 func (t sessionTarget) validToken(token string) bool {
 	if t.mode == storage.CredentialTileboxManaged {
-		return token != "" && t.temporary
+		return token != ""
 	}
 	return token == "" && !t.temporary
 }

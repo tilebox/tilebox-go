@@ -17,6 +17,7 @@ const (
 	StorageSubscriptionTypeGooglePubSub   StorageSubscriptionType = "google_pubsub"
 	StorageSubscriptionTypeAzureEventGrid StorageSubscriptionType = "azure_event_grid"
 	StorageSubscriptionTypeTileboxCLI     StorageSubscriptionType = "tilebox_cli"
+	StorageSubscriptionTypeTileboxHosted  StorageSubscriptionType = "tilebox_hosted"
 )
 
 // StorageSubscriptionConfig selects one notification provider for Create.
@@ -213,6 +214,8 @@ func protoToStorageSubscriptionType(subscriptionType workflowsv1.StorageSubscrip
 		return StorageSubscriptionTypeAzureEventGrid
 	case workflowsv1.StorageSubscriptionType_STORAGE_SUBSCRIPTION_TYPE_TILEBOX_CLI:
 		return StorageSubscriptionTypeTileboxCLI
+	case workflowsv1.StorageSubscriptionType_STORAGE_SUBSCRIPTION_TYPE_TILEBOX_HOSTED:
+		return StorageSubscriptionTypeTileboxHosted
 	default:
 		return StorageSubscriptionTypeUnspecified
 	}

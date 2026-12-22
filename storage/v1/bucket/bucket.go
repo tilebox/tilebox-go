@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/google/uuid"
 	storage "github.com/tilebox/tilebox-go/storage/v1"
@@ -31,10 +32,8 @@ func WithWriteAccess() Option {
 }
 
 // OpenBucket opens a cloud location by slug. The caller must close the bucket.
-// Temporary credentials are refreshed automatically before expiry.
-// By default, delegated sessions use the location's configured permissions.
-// Azure sessions pin their SAS scope across renewals, so changing AllowWrite
-// on a location opened with default permissions requires reopening on Azure.
+// Expiring credentials are refreshed automatically before expiry.
+// By default, delegated and hosted sessions use the location's configured permissions.
 // For local directories, use os.OpenRoot with the location's path.
 func OpenBucket(ctx context.Context, client Client, slug string, options ...Option) (*blob.Bucket, error) {
 	return openBucket(ctx, client, slug, nil, options)
@@ -44,6 +43,28 @@ func OpenBucket(ctx context.Context, client Client, slug string, options ...Opti
 // Credential refreshes use the same ID.
 func OpenBucketByID(ctx context.Context, client Client, id uuid.UUID, options ...Option) (*blob.Bucket, error) {
 	return openBucket(ctx, client, "", &id, options)
+}
+
+// OpenURI opens a cloud location addressed by a "tbx://<slug>", "tbx://<slug>/",
+// or "tbx://<slug>/<prefix>" URI. When the URI includes a prefix, the returned
+// bucket is scoped to "<prefix>/" via blob.PrefixedBucket so keys are relative to
+// that prefix. Closing the returned bucket closes the underlying bucket.
+func OpenURI(ctx context.Context, client Client, uri string, options ...Option) (*blob.Bucket, error) {
+	slug, prefix, err := storage.ParseTBXLocationURI(uri)
+	if err != nil {
+		return nil, err
+	}
+	b, err := openBucket(ctx, client, slug, nil, options)
+	if err != nil {
+		return nil, err
+	}
+	if prefix == "" {
+		return b, nil
+	}
+	if !strings.HasSuffix(prefix, "/") {
+		prefix += "/"
+	}
+	return blob.PrefixedBucket(b, prefix), nil
 }
 
 func openBucket(ctx context.Context, client Client, slug string, id *uuid.UUID, options []Option) (*blob.Bucket, error) {

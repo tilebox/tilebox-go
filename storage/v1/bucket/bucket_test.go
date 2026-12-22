@@ -132,31 +132,84 @@ func TestAWSRequesterPays(t *testing.T) {
 }
 
 func TestAWSRejectsInvalidSession(t *testing.T) {
-	for name, change := range map[string]func(*storage.StorageS3Connection){
-		"missing endpoint":           func(s *storage.StorageS3Connection) { s.Endpoint = "" },
-		"userinfo":                   func(s *storage.StorageS3Connection) { s.Endpoint = "https://name@session.example.test" },
-		"path":                       func(s *storage.StorageS3Connection) { s.Endpoint += "/path" },
-		"query":                      func(s *storage.StorageS3Connection) { s.Endpoint += "?query" },
-		"bucket":                     func(s *storage.StorageS3Connection) { s.Bucket = "../other" },
-		"region":                     func(s *storage.StorageS3Connection) { s.Region = "" },
-		"anonymous with credentials": func(s *storage.StorageS3Connection) { s.CredentialMode = storage.CredentialAnonymous },
-		"ambient with one key": func(s *storage.StorageS3Connection) {
-			s.CredentialMode = storage.CredentialClientManaged
-			s.AccessKeyID = ""
+	for name, change := range map[string]func(*storage.AccessSession){
+		"missing endpoint":           func(s *storage.AccessSession) { s.S3.Endpoint = "" },
+		"userinfo":                   func(s *storage.AccessSession) { s.S3.Endpoint = "https://name@session.example.test" },
+		"path":                       func(s *storage.AccessSession) { s.S3.Endpoint += "/path" },
+		"query":                      func(s *storage.AccessSession) { s.S3.Endpoint += "?query" },
+		"bucket":                     func(s *storage.AccessSession) { s.S3.Bucket = "../other" },
+		"region":                     func(s *storage.AccessSession) { s.S3.Region = "" },
+		"anonymous with credentials": func(s *storage.AccessSession) { s.S3.CredentialMode = storage.CredentialAnonymous },
+		"anonymous with expiry": func(s *storage.AccessSession) {
+			s.S3.CredentialMode = storage.CredentialAnonymous
+			s.S3.AccessKeyID, s.S3.SecretAccessKey = "", ""
+			s.ExpiresAt = new(time.Now().Add(time.Hour))
 		},
-		"managed without secret":   func(s *storage.StorageS3Connection) { s.SecretAccessKey = "" },
-		"temporary without expiry": func(s *storage.StorageS3Connection) { s.SessionToken = "token" },
+		"ambient with one key": func(s *storage.AccessSession) {
+			s.S3.CredentialMode = storage.CredentialClientManaged
+			s.S3.AccessKeyID = ""
+		},
+		"ambient with expiry": func(s *storage.AccessSession) {
+			s.S3.CredentialMode = storage.CredentialClientManaged
+			s.S3.AccessKeyID, s.S3.SecretAccessKey = "", ""
+			s.ExpiresAt = new(time.Now().Add(time.Hour))
+		},
+		"managed without secret": func(s *storage.AccessSession) { s.S3.SecretAccessKey = "" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := &locationClient{issue: func(context.Context, any, storage.AccessPermission) (*storage.AccessSession, error) {
-				conn := &storage.StorageS3Connection{CredentialMode: storage.CredentialTileboxManaged, Bucket: "images", Region: "auto", Endpoint: "https://session.example.test", AccessKeyID: "key", SecretAccessKey: "fixture"}
-				change(conn)
-				return &storage.AccessSession{StorageLocationID: locationID, S3: conn}, nil
+				s := &storage.AccessSession{
+					StorageLocationID: locationID,
+					S3:                &storage.StorageS3Connection{CredentialMode: storage.CredentialTileboxManaged, Bucket: "images", Region: "auto", Endpoint: "https://session.example.test", AccessKeyID: "key", SecretAccessKey: "fixture"},
+				}
+				change(s)
+				return s, nil
 			}}
 			_, err := OpenBucket(t.Context(), c, "images")
 			require.Error(t, err)
 		})
 	}
+}
+
+func TestHostedBucketTokenlessExpiringS3Session(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/hosted-bucket/scene.tif", r.URL.Path)
+		assert.Contains(t, r.Header.Get("Authorization"), "Credential=renewed-key/")
+		assert.Empty(t, r.Header.Get("X-Amz-Security-Token"))
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	t.Cleanup(server.Close)
+
+	var calls atomic.Int32
+	c := &locationClient{issue: func(_ context.Context, _ any, _ storage.AccessPermission) (*storage.AccessSession, error) {
+		n := calls.Add(1)
+		key, expires := "stale-key", time.Now().Add(-time.Minute)
+		if n > 1 {
+			key, expires = "renewed-key", time.Now().Add(time.Hour)
+		}
+		return &storage.AccessSession{
+			StorageLocationID: locationID,
+			ExpiresAt:         &expires,
+			S3: &storage.StorageS3Connection{
+				CredentialMode:  storage.CredentialTileboxManaged,
+				Endpoint:        server.URL,
+				Bucket:          "hosted-bucket",
+				Region:          "eu-central",
+				ForcePathStyle:  true,
+				AccessKeyID:     key,
+				SecretAccessKey: "secret",
+			},
+		}, nil
+	}}
+
+	b, err := OpenBucket(t.Context(), c, "default")
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, b.Close()) })
+
+	exists, err := b.Exists(t.Context(), "scene.tif")
+	require.NoError(t, err)
+	assert.False(t, exists)
+	assert.EqualValues(t, 2, calls.Load())
 }
 
 func TestManagedBucketRefresh(t *testing.T) {
@@ -245,7 +298,7 @@ func TestTokenModes(t *testing.T) {
 		{"client with expiry", storage.CredentialClientManaged, false, true, false},
 		{"client with token", storage.CredentialClientManaged, true, false, false},
 		{"managed without token", storage.CredentialTileboxManaged, false, true, false},
-		{"managed without expiry", storage.CredentialTileboxManaged, true, false, false},
+		{"managed without expiry", storage.CredentialTileboxManaged, true, false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			gcs := &storage.StorageGCSConnection{Bucket: "images", CredentialMode: tc.mode}
@@ -419,24 +472,22 @@ func TestStaticGCSSession(t *testing.T) {
 	assert.EqualValues(t, 1, calls.Load())
 }
 
-func TestAzureSessionScope(t *testing.T) {
+func TestAzureSessionRenewal(t *testing.T) {
 	grant := func(token string, lifetime time.Duration) *storage.AccessSession {
 		return &storage.AccessSession{StorageLocationID: locationID, Azure: &storage.StorageAzureConnection{CredentialMode: storage.CredentialTileboxManaged, AccountName: "account", Container: "images", Endpoint: "https://account.blob.core.windows.net", SASToken: token}, ExpiresAt: new(time.Now().Add(lifetime))}
 	}
-	const scope = "&sp=r&sr=c&spr=https&sip=192.0.2.1"
-	for _, token := range []string{"sig=new&sp=rw&sr=c&spr=https&sip=192.0.2.1", "sig=new", "sp=r", "sig=x&sig=y"} {
-		c, err := newSessionCache(grant("sig=seed"+scope, -time.Hour), func(context.Context) (*storage.AccessSession, error) { return grant(token, time.Hour), nil })
-		require.NoError(t, err)
-		s, err := c.get(t.Context())
-		require.Error(t, err)
-		assert.Nil(t, s)
-	}
-	c, err := newSessionCache(grant("sig=seed"+scope, -time.Hour), func(context.Context) (*storage.AccessSession, error) {
-		return grant("sig=rotated"+scope, time.Hour), nil
+	// Leading '?' is rejected because the driver appends the token directly to query parameters.
+	_, err := newSessionCache(grant("?sig=seed", time.Hour), nil)
+	require.Error(t, err)
+
+	// Renewed SAS tokens with different query parameters are accepted as long as the target coordinates match.
+	c, err := newSessionCache(grant("sig=seed&sp=r", -time.Hour), func(context.Context) (*storage.AccessSession, error) {
+		return grant("sig=rotated&sp=rw", time.Hour), nil
 	})
 	require.NoError(t, err)
-	_, err = c.get(t.Context())
+	got, err := c.get(t.Context())
 	require.NoError(t, err)
+	assert.Equal(t, "sig=rotated&sp=rw", got.Azure.SASToken)
 }
 
 func TestSessionCacheRefreshPanicUnblocksWaiters(t *testing.T) {
@@ -485,4 +536,57 @@ func TestSessionCacheRefreshPanicUnblocksWaiters(t *testing.T) {
 	got, err := c.get(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, "fresh", got.GCS.AccessToken)
+}
+
+func TestOpenURI(t *testing.T) {
+	t.Run("rejects invalid uri without requesting session", func(t *testing.T) {
+		called := false
+		c := &locationClient{issue: func(context.Context, any, storage.AccessPermission) (*storage.AccessSession, error) {
+			called = true
+			return nil, errors.New("should not be called")
+		}}
+		for _, bad := range []string{"results", "tbx://bad_slug", "tbx://results/a?b=1", "tbx://results/../escape"} {
+			b, err := OpenURI(t.Context(), c, bad)
+			require.Error(t, err, "expected error for %q", bad)
+			assert.Nil(t, b)
+		}
+		assert.False(t, called)
+	})
+
+	for _, tc := range []struct {
+		name     string
+		uri      string
+		readKey  string
+		wantPath string
+	}{
+		{name: "root without slash", uri: "tbx://results", readKey: "a.tif", wantPath: "/images/a.tif"},
+		{name: "root with slash", uri: "tbx://results/", readKey: "a.tif", wantPath: "/images/a.tif"},
+		{name: "prefix without trailing slash", uri: "tbx://results/runs/2026", readKey: "a.tif", wantPath: "/images/runs/2026/a.tif"},
+		{name: "prefix with trailing slash", uri: "tbx://results/runs/2026/", readKey: "a.tif", wantPath: "/images/runs/2026/a.tif"},
+		{name: "percent-encoded prefix", uri: "TBX://results/my%20runs/2026", readKey: "a.tif", wantPath: "/images/my runs/2026/a.tif"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var gotPath string
+			s3Server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				gotPath = r.URL.Path
+				w.Header().Set("Content-Type", "application/octet-stream")
+				_, _ = w.Write([]byte("ok"))
+			}))
+			t.Cleanup(s3Server.Close)
+
+			c := &locationClient{issue: func(_ context.Context, target any, perm storage.AccessPermission) (*storage.AccessSession, error) {
+				assert.Equal(t, "results", target)
+				assert.Equal(t, storage.AccessRead, perm)
+				return s3Grant(s3Server.URL, "AKIA", time.Hour), nil
+			}}
+
+			b, err := OpenURI(t.Context(), c, tc.uri, WithReadAccess())
+			require.NoError(t, err)
+			data, err := b.ReadAll(t.Context(), tc.readKey)
+			require.NoError(t, err)
+			assert.Equal(t, []byte("ok"), data)
+			assert.Equal(t, tc.wantPath, gotPath)
+			require.NoError(t, b.Close())
+		})
+	}
 }
