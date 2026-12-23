@@ -68,7 +68,7 @@ type ExplicitlyIdentifiableTask interface {
 
 // ExecutableTask is implemented by tasks that can be registered with and executed by a TaskRunner.
 type ExecutableTask interface {
-	// Execute runs the task with a task execution context supporting SubmitSubtask, Progress, SetTaskDisplay, and GetCurrentCluster.
+	// Execute runs the task with a task execution context supporting SubmitSubtask, Progress, SetTaskDisplay, GetCurrentCluster, cache.Default, and cache.Named.
 	// Returning a non-nil error marks the task as failed and consumes a retry unless it wraps ErrTaskInterrupted.
 	Execute(ctx context.Context) error
 }

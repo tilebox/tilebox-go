@@ -34,6 +34,16 @@ type sessionTarget struct {
 	pathStyle, temporary, requesterPays         bool
 }
 
+// LocalLocationError is returned when opening a local directory storage location as a cloud bucket.
+type LocalLocationError struct {
+	// Path is the local directory path configured on the storage location.
+	Path string
+}
+
+func (e *LocalLocationError) Error() string {
+	return "local directory: use os.OpenRoot with the location's path"
+}
+
 func targetOf(s *storage.AccessSession) (sessionTarget, error) {
 	var target sessionTarget
 	invalid := errors.New("invalid storage session credentials or coordinates")
@@ -53,7 +63,7 @@ func targetOf(s *storage.AccessSession) (sessionTarget, error) {
 	target.temporary = s.ExpiresAt != nil
 	switch {
 	case s.Local != nil:
-		return target, errors.New("local directory: use os.OpenRoot with the location's path")
+		return target, &LocalLocationError{Path: s.Local.Path}
 	case s.S3 != nil:
 		c := s.S3
 		target.mode = c.CredentialMode

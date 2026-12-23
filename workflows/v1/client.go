@@ -8,6 +8,8 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/tilebox/tilebox-go/protogen/workflows/v1/workflowsv1connect"
+	storage "github.com/tilebox/tilebox-go/storage/v1"
+	"github.com/tilebox/tilebox-go/storage/v1/bucket"
 	"github.com/tilebox/tilebox-go/workflows/v1/runner"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/trace"
@@ -28,8 +30,9 @@ type Client struct {
 	EnvironmentVariables EnvironmentVariableClient
 
 	// Used by NewTaskRunner
-	taskService TaskService
-	tracer      trace.Tracer
+	taskService   TaskService
+	storageClient bucket.Client
+	tracer        trace.Tracer
 }
 
 // NewClient builds Workflows services over a shared Connect client.
@@ -44,6 +47,11 @@ func NewClient(rpcClient *connect.Client, options ...ClientOption) *Client {
 	workflowConnectClient := workflowsv1connect.NewWorkflowsServiceClient(rpcClient)
 	automationConnectClient := workflowsv1connect.NewAutomationServiceClient(rpcClient)
 
+	var storageOptions []storage.ClientOption
+	if cfg.disableTracing {
+		storageOptions = append(storageOptions, storage.WithDisableTracing())
+	}
+
 	tracer := cfg.tracerProvider.Tracer(otelTracerName)
 	workflowService := newWorkflowService(workflowConnectClient, tracer)
 	automationService := &automationService{automationClient: automationConnectClient, tracer: tracer}
@@ -55,20 +63,27 @@ func NewClient(rpcClient *connect.Client, options ...ClientOption) *Client {
 		Automations:          &automationClient{service: automationService},
 		EnvironmentVariables: &environmentVariableClient{service: workflowsv1connect.NewResourceServiceClient(rpcClient), tracer: tracer},
 
-		taskService: newTaskService(taskConnectClient, tracer),
-		tracer:      tracer,
+		taskService:   newTaskService(taskConnectClient, tracer),
+		storageClient: storage.NewClient(rpcClient, storageOptions...),
+		tracer:        tracer,
 	}
 }
 
 // NewTaskRunner creates a TaskRunner bound to a cluster, verifying the cluster exists on the server.
 // Metrics use the global OpenTelemetry meter provider unless disabled.
+// By default, tasks get a lazy job-scoped cache backed by "tbx://default/cache"; call Close() when
+// shutting down to release any runner-opened cache buckets.
 //
 // Options:
 //   - runner.WithClusterSlug: selects the cluster to poll; defaults to the default cluster.
 //   - runner.WithRunnerLogger: sets the logger used by the runner; defaults to slog.Default().
 //   - runner.WithDisableMetrics: disables OpenTelemetry metrics for the runner.
+//   - runner.WithCache: configures the default job-scoped cache from a Tilebox Storage URI.
+//   - runner.WithNamedCache: registers a named job-scoped cache from a Tilebox Storage URI.
+//   - runner.WithCustomCache: configures the default job-scoped cache from a cache.Target.
+//   - runner.WithNamedCustomCache: registers a named job-scoped cache from a cache.Target.
 func (c *Client) NewTaskRunner(ctx context.Context, options ...runner.Option) (*TaskRunner, error) {
-	return newTaskRunner(ctx, c.taskService, c.Clusters, c.tracer, options...)
+	return newTaskRunnerWithStorage(ctx, c.taskService, c.Clusters, c.storageClient, c.tracer, options...)
 }
 
 // NewPollingTaskRunner creates a PollingTaskRunner for a resolved cluster and custom TaskExecutor.
@@ -90,6 +105,7 @@ func (c *Client) NewPollingTaskRunner(cluster *Cluster, executor TaskExecutor, l
 // clientConfig contains the configuration for Tilebox Workflows client.
 type clientConfig struct {
 	tracerProvider trace.TracerProvider
+	disableTracing bool
 }
 
 // ClientOption configures a client.
@@ -99,6 +115,7 @@ type ClientOption func(*clientConfig)
 func WithDisableTracing() ClientOption {
 	return func(cfg *clientConfig) {
 		cfg.tracerProvider = noop.NewTracerProvider()
+		cfg.disableTracing = true
 	}
 }
 
