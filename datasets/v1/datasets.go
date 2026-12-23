@@ -91,57 +91,6 @@ func applyDatasetOptions(options ...DatasetOption) datasetOptions {
 	return applied
 }
 
-type DatasetClient interface {
-	// Create registers a new dataset with the fixed fields required by kind plus any custom fields.
-	//
-	// Parameters:
-	//   - kind: Schema kind (KindTemporal or KindSpatiotemporal), which automatically adds time, id, ingestion_time, and geometry for spatiotemporal datasets.
-	//   - codeName: Machine-readable identifier used to form the dataset slug.
-	//   - name: Human-readable display name.
-	//   - fields: Custom schema fields appended after the fixed fields.
-	//
-	// Documentation: https://docs.tilebox.com/datasets/concepts/datasets#creating-a-dataset
-	Create(ctx context.Context, kind DatasetKind, codeName string, name string, fields []Field, options ...DatasetOption) (*Dataset, error)
-
-	// Update replaces the name, codeName, and schema of an existing dataset.
-	// Adding new fields is always allowed; removing fields or changing field types requires an empty dataset.
-	//
-	// Parameters:
-	//   - id: UUID of the dataset to update.
-	//   - kind: Schema kind (KindTemporal or KindSpatiotemporal).
-	//   - codeName: Machine-readable identifier used to form the dataset slug.
-	//   - name: Human-readable display name.
-	//   - fields: Complete list of custom schema fields appended after the fixed fields.
-	Update(ctx context.Context, id uuid.UUID, kind DatasetKind, codeName string, name string, fields []Field, options ...DatasetOption) (*Dataset, error)
-
-	// CreateOrUpdate updates an existing dataset matching codeName, or creates one if none exists.
-	// Adding new fields is always allowed; removing fields or changing field types requires an empty dataset.
-	//
-	// Parameters:
-	//   - kind: Schema kind (KindTemporal or KindSpatiotemporal).
-	//   - codeName: Machine-readable dataset code name used to look up an existing dataset and form its slug.
-	//   - name: Human-readable display name.
-	//   - fields: Complete list of custom schema fields appended after the fixed fields.
-	//
-	// Documentation: https://docs.tilebox.com/datasets/concepts/datasets#creating-a-dataset
-	CreateOrUpdate(ctx context.Context, kind DatasetKind, codeName string, name string, fields []Field, options ...DatasetOption) (*Dataset, error)
-
-	// Get returns the dataset identified by slug.
-	//
-	// Parameters:
-	//   - slug: Full dataset slug, such as "open_data.copernicus.sentinel1_sar".
-	Get(ctx context.Context, slug string) (*Dataset, error)
-
-	// List returns every dataset accessible to the authenticated credential.
-	List(ctx context.Context) ([]*Dataset, error)
-}
-
-var _ DatasetClient = &datasetClient{}
-
-type datasetClient struct {
-	service DatasetService
-}
-
 var timeField = datasetsv1.Field_builder{
 	Descriptor: &descriptorpb.FieldDescriptorProto{
 		Name:     new("time"),
@@ -244,38 +193,61 @@ func datasetType(kind DatasetKind, fields []Field) (*datasetsv1.DatasetType, err
 	}.Build(), nil
 }
 
-// Create creates a new dataset with the given name, codeName, schema kind, and custom fields.
-func (d datasetClient) Create(ctx context.Context, kind DatasetKind, codeName string, name string, fields []Field, options ...DatasetOption) (*Dataset, error) {
+// Create registers a new dataset with the fixed fields required by kind plus any custom fields.
+//
+// Parameters:
+//   - kind: Schema kind (KindTemporal or KindSpatiotemporal), which automatically adds time, id, ingestion_time, and geometry for spatiotemporal datasets.
+//   - codeName: Machine-readable identifier used to form the dataset slug.
+//   - name: Human-readable display name.
+//   - fields: Custom schema fields appended after the fixed fields.
+//
+// Documentation: https://docs.tilebox.com/datasets/concepts/datasets#creating-a-dataset
+func (c *Client) Create(ctx context.Context, kind DatasetKind, codeName string, name string, fields []Field, options ...DatasetOption) (*Dataset, error) {
 	datasetType, err := datasetType(kind, fields)
 	if err != nil {
 		return nil, err
 	}
 
-	response, err := d.service.CreateDataset(ctx, codeName, name, datasetType, applyDatasetOptions(options...))
+	response, err := c.datasetService.CreateDataset(ctx, codeName, name, datasetType, applyDatasetOptions(options...))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create dataset: %w", err)
 	}
 	return protoToDataset(response), nil
 }
 
-// Update updates an existing dataset with the given id, name, codeName, schema kind, and custom fields.
-func (d datasetClient) Update(ctx context.Context, id uuid.UUID, kind DatasetKind, codeName string, name string, fields []Field, options ...DatasetOption) (*Dataset, error) {
+// Update replaces the name, codeName, and schema of an existing dataset.
+// Adding new fields is always allowed; removing fields or changing field types requires an empty dataset.
+//
+// Parameters:
+//   - id: UUID of the dataset to update.
+//   - kind: Schema kind (KindTemporal or KindSpatiotemporal).
+//   - codeName: Machine-readable identifier used to form the dataset slug.
+//   - name: Human-readable display name.
+//   - fields: Complete list of custom schema fields appended after the fixed fields.
+func (c *Client) Update(ctx context.Context, id uuid.UUID, kind DatasetKind, codeName string, name string, fields []Field, options ...DatasetOption) (*Dataset, error) {
 	datasetType, err := datasetType(kind, fields)
 	if err != nil {
 		return nil, err
 	}
 
-	response, err := d.service.UpdateDataset(ctx, id, codeName, name, datasetType, applyDatasetOptions(options...))
+	response, err := c.datasetService.UpdateDataset(ctx, id, codeName, name, datasetType, applyDatasetOptions(options...))
 	if err != nil {
 		return nil, fmt.Errorf("failed to update dataset: %w", err)
 	}
 	return protoToDataset(response), nil
 }
 
-// CreateOrUpdate creates a new dataset with the given name and codeName, or updates the schema of an existing dataset by adding new fields.
-// If the dataset is empty, the schema can also be altered in a backwards incompatible way, by removing fields or changing their type.
-// Otherwise, any attempt to such an update operation will result in an error.
-func (d datasetClient) CreateOrUpdate(ctx context.Context, kind DatasetKind, codeName string, name string, fields []Field, options ...DatasetOption) (*Dataset, error) {
+// CreateOrUpdate updates an existing dataset matching codeName, or creates one if none exists.
+// Adding new fields is always allowed; removing fields or changing field types requires an empty dataset.
+//
+// Parameters:
+//   - kind: Schema kind (KindTemporal or KindSpatiotemporal).
+//   - codeName: Machine-readable dataset code name used to look up an existing dataset and form its slug.
+//   - name: Human-readable display name.
+//   - fields: Complete list of custom schema fields appended after the fixed fields.
+//
+// Documentation: https://docs.tilebox.com/datasets/concepts/datasets#creating-a-dataset
+func (c *Client) CreateOrUpdate(ctx context.Context, kind DatasetKind, codeName string, name string, fields []Field, options ...DatasetOption) (*Dataset, error) {
 	datasetType, err := datasetType(kind, fields)
 	if err != nil {
 		return nil, err
@@ -283,10 +255,10 @@ func (d datasetClient) CreateOrUpdate(ctx context.Context, kind DatasetKind, cod
 	datasetOptions := applyDatasetOptions(options...)
 
 	// check whether the dataset already exists, in which case we update it
-	existingDataset, err := d.service.GetDataset(ctx, codeName)
+	existingDataset, err := c.datasetService.GetDataset(ctx, codeName)
 	if err != nil {
 		if connect.CodeOf(err) == connect.CodeNotFound {
-			response, err := d.service.CreateDataset(ctx, codeName, name, datasetType, datasetOptions)
+			response, err := c.datasetService.CreateDataset(ctx, codeName, name, datasetType, datasetOptions)
 			if err != nil {
 				return nil, fmt.Errorf("failed to create dataset: %w", err)
 			}
@@ -296,7 +268,7 @@ func (d datasetClient) CreateOrUpdate(ctx context.Context, kind DatasetKind, cod
 	}
 
 	// we found an existing dataset, so let's update it
-	response, err := d.service.UpdateDataset(ctx, existingDataset.GetId().AsUUID(), codeName, name, datasetType, datasetOptions)
+	response, err := c.datasetService.UpdateDataset(ctx, existingDataset.GetId().AsUUID(), codeName, name, datasetType, datasetOptions)
 	if err != nil {
 		return nil, fmt.Errorf("failed to update dataset: %w", err)
 	}
@@ -304,8 +276,12 @@ func (d datasetClient) CreateOrUpdate(ctx context.Context, kind DatasetKind, cod
 	return protoToDataset(response), nil
 }
 
-func (d datasetClient) Get(ctx context.Context, slug string) (*Dataset, error) {
-	response, err := d.service.GetDataset(ctx, slug)
+// Get returns the dataset identified by slug.
+//
+// Parameters:
+//   - slug: Full dataset slug, such as "open_data.copernicus.sentinel1_sar".
+func (c *Client) Get(ctx context.Context, slug string) (*Dataset, error) {
+	response, err := c.datasetService.GetDataset(ctx, slug)
 	if err != nil {
 		return nil, err
 	}
@@ -313,8 +289,9 @@ func (d datasetClient) Get(ctx context.Context, slug string) (*Dataset, error) {
 	return protoToDataset(response), nil
 }
 
-func (d datasetClient) List(ctx context.Context) ([]*Dataset, error) {
-	response, err := d.service.ListDatasets(ctx)
+// List returns every dataset accessible to the authenticated credential.
+func (c *Client) List(ctx context.Context) ([]*Dataset, error) {
+	response, err := c.datasetService.ListDatasets(ctx)
 	if err != nil {
 		return nil, err
 	}

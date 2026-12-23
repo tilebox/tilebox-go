@@ -16,115 +16,6 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-type DatapointClient interface {
-	// GetInto fetches a single datapoint by ID and unmarshals it into datapoint.
-	//
-	// Parameters:
-	//   - datasetID: UUID of the target dataset.
-	//   - datapointID: UUID of the datapoint to fetch.
-	//   - datapoint: Destination protobuf message matching the dataset schema.
-	//
-	// Options:
-	//   - WithCollections / WithCollectionIDs: restricts lookup to the given collections; defaults to all collections in the dataset.
-	//   - WithSkipData: omits custom payload fields and returns only required system fields.
-	//
-	// Other QueryOption values are not supported by GetInto and return an error.
-	//
-	// Example usage:
-	//
-	//	var datapoint v1.Sentinel1Sar
-	//	err = client.Datapoints.GetInto(ctx, datasetID, datapointID, &datapoint)
-	GetInto(ctx context.Context, datasetID uuid.UUID, datapointID uuid.UUID, datapoint proto.Message, options ...QueryOption) error
-
-	// Query streams raw protobuf-encoded datapoints from a dataset across pages lazily.
-	// Use As or CollectAs to unmarshal yielded byte slices into a typed proto.Message.
-	//
-	// Parameters:
-	//   - datasetID: UUID of the target dataset.
-	//
-	// Options:
-	//   - WithCollections / WithCollectionIDs: restricts the query to the given collections; defaults to all collections in the dataset.
-	//   - WithTemporalExtent: filters by time or datapoint ID interval; defaults to collection availability.
-	//   - WithSpatialExtent / WithSpatialExtentFilter: filters by geographic geometry.
-	//   - WithFilters: filters by queryable dataset field expressions.
-	//   - WithSkipData: omits custom payload fields and returns only required system fields.
-	//   - WithCursor: resumes after a cursor returned by a previous page.
-	//   - WithLimit: caps the total number of yielded datapoints; defaults to unlimited.
-	//
-	// Example usage:
-	//
-	//	for datapointBytes, err := range client.Datapoints.Query(ctx, datasetID, WithCollectionIDs(collectionID), WithTemporalExtent(timeInterval), WithSpatialExtent(geometry)) {
-	//	  if err != nil {
-	//	    // handle error
-	//	  }
-	//	  datapoint := &v1.Sentinel1Sar{}
-	//	  err = proto.Unmarshal(datapointBytes, datapoint)
-	//	  if err != nil {
-	//	    // handle unmarshal error
-	//	  }
-	//	  // do something with the datapoint
-	//	}
-	//
-	// Documentation: https://docs.tilebox.com/datasets/query/querying-data
-	Query(ctx context.Context, datasetID uuid.UUID, options ...QueryOption) iter.Seq2[[]byte, error]
-
-	// QueryPage returns a single page of raw protobuf-encoded datapoints from a dataset.
-	//
-	// Parameters:
-	//   - datasetID: UUID of the target dataset.
-	//
-	// Options:
-	//   - WithCollections / WithCollectionIDs: restricts the query to the given collections; defaults to all collections in the dataset.
-	//   - WithTemporalExtent: filters by time or datapoint ID interval; defaults to collection availability.
-	//   - WithSpatialExtent / WithSpatialExtentFilter: filters by geographic geometry.
-	//   - WithFilters: filters by queryable dataset field expressions.
-	//   - WithSkipData: omits custom payload fields and returns only required system fields.
-	//   - WithCursor: resumes after a cursor returned by a previous page.
-	//   - WithLimit: caps the number of datapoints in this page; defaults to the server default.
-	QueryPage(ctx context.Context, datasetID uuid.UUID, options ...QueryOption) (*DatapointPage, error)
-
-	// QueryInto fetches all matching datapoints across pages and unmarshals them into datapoints.
-	// Accepts the same QueryOption values as Query.
-	//
-	// Parameters:
-	//   - datasetID: UUID of the target dataset.
-	//   - datapoints: Non-nil pointer to a slice of proto.Message pointers (for example, *[]*v1.Sentinel1Sar) populated with the results.
-	//
-	// Example usage:
-	//
-	//	var datapoints []*v1.Sentinel1Sar
-	//	err := client.Datapoints.QueryInto(ctx, datasetID, &datapoints, WithTemporalExtent(timeInterval))
-	QueryInto(ctx context.Context, datasetID uuid.UUID, datapoints any, options ...QueryOption) error
-
-	// Ingest writes datapoints into a collection in chunks of up to 8,192 items.
-	//
-	// Parameters:
-	//   - collectionID: UUID of the target collection.
-	//   - datapoints: Non-nil pointer to a slice of proto.Message pointers (for example, *[]*v1.Sentinel1Sar).
-	//   - allowExisting: When true, already-ingested datapoints are ignored and counted in IngestResponse.NumExisting for idempotent retries. When false, duplicates return an error.
-	//
-	// Returns: Counts of created and existing datapoints plus datapoint IDs in input order.
-	Ingest(ctx context.Context, collectionID uuid.UUID, datapoints any, allowExisting bool) (*IngestResponse, error)
-
-	// Delete removes datapoints from a collection using each message's id field, in chunks of up to 8,192 items.
-	//
-	// Parameters:
-	//   - collectionID: UUID of the target collection.
-	//   - datapoints: Non-nil pointer to a slice of proto.Message pointers carrying a UUID id field.
-	//
-	// Returns: The total number of deleted datapoints.
-	Delete(ctx context.Context, collectionID uuid.UUID, datapoints any) (int64, error)
-
-	// DeleteIDs removes datapoints with the given IDs from a collection in chunks of up to 8,192 items.
-	//
-	// Parameters:
-	//   - collectionID: UUID of the target collection.
-	//   - datapointIDs: UUIDs of the datapoints to delete.
-	//
-	// Returns: The total number of deleted datapoints.
-	DeleteIDs(ctx context.Context, collectionID uuid.UUID, datapointIDs []uuid.UUID) (int64, error)
-}
-
 // DatapointPage is a single page of datapoints returned by a manual page query.
 type DatapointPage struct {
 	// Datapoints is the raw protobuf-encoded datapoint data in this page.
@@ -144,13 +35,6 @@ func NewCursor(startingAfter uuid.UUID) *Cursor {
 // ParseCursor parses a cursor string returned by Cursor.String.
 func ParseCursor(value string) (*Cursor, error) {
 	return query.ParseCursor(value)
-}
-
-var _ DatapointClient = &datapointClient{}
-
-type datapointClient struct {
-	dataIngestionService DataIngestionService
-	dataAccessService    DataAccessService
 }
 
 // queryOptions contains the configuration for a Query request.
@@ -238,7 +122,24 @@ func WithLimit(limit int64) QueryOption {
 	}
 }
 
-func (d datapointClient) GetInto(ctx context.Context, datasetID uuid.UUID, datapointID uuid.UUID, datapoint proto.Message, options ...QueryOption) error {
+// GetDatapointInto fetches a single datapoint by ID and unmarshals it into datapoint.
+//
+// Parameters:
+//   - datasetID: UUID of the target dataset.
+//   - datapointID: UUID of the datapoint to fetch.
+//   - datapoint: Destination protobuf message matching the dataset schema.
+//
+// Options:
+//   - WithCollections / WithCollectionIDs: restricts lookup to the given collections; defaults to all collections in the dataset.
+//   - WithSkipData: omits custom payload fields and returns only required system fields.
+//
+// Other QueryOption values are not supported by GetDatapointInto and return an error.
+//
+// Example usage:
+//
+//	var datapoint v1.Sentinel1Sar
+//	err = client.GetDatapointInto(ctx, datasetID, datapointID, &datapoint)
+func (c *Client) GetDatapointInto(ctx context.Context, datasetID uuid.UUID, datapointID uuid.UUID, datapoint proto.Message, options ...QueryOption) error {
 	cfg := &queryOptions{
 		skipData: false,
 	}
@@ -246,10 +147,10 @@ func (d datapointClient) GetInto(ctx context.Context, datasetID uuid.UUID, datap
 		option(cfg)
 	}
 	if cfg.temporalExtent != nil || cfg.spatialExtent != nil || len(cfg.filters) > 0 || cfg.cursor != nil || cfg.limit != 0 {
-		return errors.New("query option is not supported by GetInto")
+		return errors.New("query option is not supported by GetDatapointInto")
 	}
 
-	rawDatapoint, err := d.dataAccessService.QueryByID(ctx, datasetID, cfg.collectionIDs, datapointID, cfg.skipData)
+	rawDatapoint, err := c.dataAccessService.QueryByID(ctx, datasetID, cfg.collectionIDs, datapointID, cfg.skipData)
 	if err != nil {
 		return err
 	}
@@ -262,7 +163,37 @@ func (d datapointClient) GetInto(ctx context.Context, datasetID uuid.UUID, datap
 	return nil
 }
 
-func (d datapointClient) Query(ctx context.Context, datasetID uuid.UUID, options ...QueryOption) iter.Seq2[[]byte, error] {
+// Query streams raw protobuf-encoded datapoints from a dataset across pages lazily.
+// Use As or CollectAs to unmarshal yielded byte slices into a typed proto.Message.
+//
+// Parameters:
+//   - datasetID: UUID of the target dataset.
+//
+// Options:
+//   - WithCollections / WithCollectionIDs: restricts the query to the given collections; defaults to all collections in the dataset.
+//   - WithTemporalExtent: filters by time or datapoint ID interval; defaults to collection availability.
+//   - WithSpatialExtent / WithSpatialExtentFilter: filters by geographic geometry.
+//   - WithFilters: filters by queryable dataset field expressions.
+//   - WithSkipData: omits custom payload fields and returns only required system fields.
+//   - WithCursor: resumes after a cursor returned by a previous page.
+//   - WithLimit: caps the total number of yielded datapoints; defaults to unlimited.
+//
+// Example usage:
+//
+//	for datapointBytes, err := range client.Query(ctx, datasetID, WithCollectionIDs(collectionID), WithTemporalExtent(timeInterval), WithSpatialExtent(geometry)) {
+//	  if err != nil {
+//	    // handle error
+//	  }
+//	  datapoint := &v1.Sentinel1Sar{}
+//	  err = proto.Unmarshal(datapointBytes, datapoint)
+//	  if err != nil {
+//	    // handle unmarshal error
+//	  }
+//	  // do something with the datapoint
+//	}
+//
+// Documentation: https://docs.tilebox.com/datasets/query/querying-data
+func (c *Client) Query(ctx context.Context, datasetID uuid.UUID, options ...QueryOption) iter.Seq2[[]byte, error] {
 	cfg := &queryOptions{
 		skipData: false,
 	}
@@ -284,7 +215,7 @@ func (d datapointClient) Query(ctx context.Context, datasetID uuid.UUID, options
 				pageOpts.limit = remaining
 			}
 
-			datapointsPage, err := d.queryPage(ctx, datasetID, &pageOpts)
+			datapointsPage, err := c.queryPage(ctx, datasetID, &pageOpts)
 			if err != nil {
 				yield(nil, err)
 				return
@@ -311,14 +242,27 @@ func (d datapointClient) Query(ctx context.Context, datasetID uuid.UUID, options
 	}
 }
 
-func (d datapointClient) QueryPage(ctx context.Context, datasetID uuid.UUID, options ...QueryOption) (*DatapointPage, error) {
+// QueryPage returns a single page of raw protobuf-encoded datapoints from a dataset.
+//
+// Parameters:
+//   - datasetID: UUID of the target dataset.
+//
+// Options:
+//   - WithCollections / WithCollectionIDs: restricts the query to the given collections; defaults to all collections in the dataset.
+//   - WithTemporalExtent: filters by time or datapoint ID interval; defaults to collection availability.
+//   - WithSpatialExtent / WithSpatialExtentFilter: filters by geographic geometry.
+//   - WithFilters: filters by queryable dataset field expressions.
+//   - WithSkipData: omits custom payload fields and returns only required system fields.
+//   - WithCursor: resumes after a cursor returned by a previous page.
+//   - WithLimit: caps the number of datapoints in this page; defaults to the server default.
+func (c *Client) QueryPage(ctx context.Context, datasetID uuid.UUID, options ...QueryOption) (*DatapointPage, error) {
 	cfg := &queryOptions{
 		skipData: false,
 	}
 	for _, option := range options {
 		option(cfg)
 	}
-	return d.queryPage(ctx, datasetID, cfg)
+	return c.queryPage(ctx, datasetID, cfg)
 }
 
 func paginationFromOptions(limit int64, cursor *Cursor) *tileboxv1.Pagination {
@@ -350,7 +294,18 @@ func cursorFromPagination(page *tileboxv1.Pagination) *Cursor {
 	return NewCursor(page.GetStartingAfter().AsUUID())
 }
 
-func (d datapointClient) QueryInto(ctx context.Context, datasetID uuid.UUID, datapoints any, options ...QueryOption) error {
+// QueryInto fetches all matching datapoints across pages and unmarshals them into datapoints.
+// Accepts the same QueryOption values as Query.
+//
+// Parameters:
+//   - datasetID: UUID of the target dataset.
+//   - datapoints: Non-nil pointer to a slice of proto.Message pointers (for example, *[]*v1.Sentinel1Sar) populated with the results.
+//
+// Example usage:
+//
+//	var datapoints []*v1.Sentinel1Sar
+//	err := client.QueryInto(ctx, datasetID, &datapoints, WithTemporalExtent(timeInterval))
+func (c *Client) QueryInto(ctx context.Context, datasetID uuid.UUID, datapoints any, options ...QueryOption) error {
 	err := validateDatapoints(datapoints)
 	if err != nil {
 		return err // already a nice validation error
@@ -359,7 +314,7 @@ func (d datapointClient) QueryInto(ctx context.Context, datasetID uuid.UUID, dat
 	slice := reflect.Indirect(reflect.ValueOf(datapoints))
 	datapointType := slice.Type().Elem().Elem()
 
-	rawDatapoints, err := Collect(d.Query(ctx, datasetID, options...))
+	rawDatapoints, err := Collect(c.Query(ctx, datasetID, options...))
 	if err != nil {
 		return err
 	}
@@ -394,7 +349,15 @@ type IngestResponse struct {
 	DatapointIDs []uuid.UUID
 }
 
-func (d datapointClient) Ingest(ctx context.Context, collectionID uuid.UUID, datapoints any, allowExisting bool) (*IngestResponse, error) {
+// Ingest writes datapoints into a collection in chunks of up to 8,192 items.
+//
+// Parameters:
+//   - collectionID: UUID of the target collection.
+//   - datapoints: Non-nil pointer to a slice of proto.Message pointers (for example, *[]*v1.Sentinel1Sar).
+//   - allowExisting: When true, already-ingested datapoints are ignored and counted in IngestResponse.NumExisting for idempotent retries. When false, duplicates return an error.
+//
+// Returns: Counts of created and existing datapoints plus datapoint IDs in input order.
+func (c *Client) Ingest(ctx context.Context, collectionID uuid.UUID, datapoints any, allowExisting bool) (*IngestResponse, error) {
 	err := validateDatapoints(datapoints)
 	if err != nil {
 		return nil, fmt.Errorf("failed to validate datapoints: %w", err)
@@ -419,7 +382,7 @@ func (d datapointClient) Ingest(ctx context.Context, collectionID uuid.UUID, dat
 
 	for i := 0; i < len(marshaledDatapoints); i += ingestChunkSize {
 		chunk := marshaledDatapoints[i:min(i+ingestChunkSize, len(marshaledDatapoints))]
-		response, err := d.dataIngestionService.Ingest(ctx, collectionID, chunk, allowExisting)
+		response, err := c.dataIngestionService.Ingest(ctx, collectionID, chunk, allowExisting)
 		if err != nil {
 			return nil, err
 		}
@@ -456,7 +419,14 @@ func validateDatapoints(datapoints any) error {
 	return nil
 }
 
-func (d datapointClient) Delete(ctx context.Context, collectionID uuid.UUID, datapoints any) (int64, error) {
+// DeleteDatapoints removes datapoints from a collection using each message's id field, in chunks of up to 8,192 items.
+//
+// Parameters:
+//   - collectionID: UUID of the target collection.
+//   - datapoints: Non-nil pointer to a slice of proto.Message pointers carrying a UUID id field.
+//
+// Returns: The total number of deleted datapoints.
+func (c *Client) DeleteDatapoints(ctx context.Context, collectionID uuid.UUID, datapoints any) (int64, error) {
 	err := validateDatapoints(datapoints)
 	if err != nil {
 		return 0, fmt.Errorf("failed to validate datapoints: %w", err)
@@ -480,15 +450,22 @@ func (d datapointClient) Delete(ctx context.Context, collectionID uuid.UUID, dat
 		datapointIDs[i] = id
 	}
 
-	return d.DeleteIDs(ctx, collectionID, datapointIDs)
+	return c.DeleteDatapointIDs(ctx, collectionID, datapointIDs)
 }
 
-func (d datapointClient) DeleteIDs(ctx context.Context, collectionID uuid.UUID, datapointIDs []uuid.UUID) (int64, error) {
+// DeleteDatapointIDs removes datapoints with the given IDs from a collection in chunks of up to 8,192 items.
+//
+// Parameters:
+//   - collectionID: UUID of the target collection.
+//   - datapointIDs: UUIDs of the datapoints to delete.
+//
+// Returns: The total number of deleted datapoints.
+func (c *Client) DeleteDatapointIDs(ctx context.Context, collectionID uuid.UUID, datapointIDs []uuid.UUID) (int64, error) {
 	numDeleted := int64(0)
 
 	for i := 0; i < len(datapointIDs); i += deleteChunkSize {
 		chunk := datapointIDs[i:min(i+deleteChunkSize, len(datapointIDs))]
-		response, err := d.dataIngestionService.Delete(ctx, collectionID, chunk)
+		response, err := c.dataIngestionService.Delete(ctx, collectionID, chunk)
 		if err != nil {
 			return 0, err
 		}
@@ -498,7 +475,7 @@ func (d datapointClient) DeleteIDs(ctx context.Context, collectionID uuid.UUID, 
 	return numDeleted, nil
 }
 
-func (d datapointClient) queryPage(ctx context.Context, datasetID uuid.UUID, cfg *queryOptions) (*DatapointPage, error) {
+func (c *Client) queryPage(ctx context.Context, datasetID uuid.UUID, cfg *queryOptions) (*DatapointPage, error) {
 	var timeInterval *tileboxv1.TimeInterval
 	var datapointInterval *tileboxv1.IDInterval
 	if cfg.temporalExtent != nil {
@@ -534,7 +511,7 @@ func (d datapointClient) queryPage(ctx context.Context, datasetID uuid.UUID, cfg
 		filters.SetExpressions(expressions)
 	}
 
-	datapointsMessage, err := d.dataAccessService.Query(ctx, datasetID, cfg.collectionIDs, filters, paginationFromOptions(cfg.limit, cfg.cursor), cfg.skipData)
+	datapointsMessage, err := c.dataAccessService.Query(ctx, datasetID, cfg.collectionIDs, filters, paginationFromOptions(cfg.limit, cfg.cursor), cfg.skipData)
 	if err != nil {
 		return nil, err
 	}

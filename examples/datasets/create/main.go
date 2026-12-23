@@ -40,7 +40,7 @@ func main() {
 	)
 
 	// Create a STAC-compatible catalog dataset.
-	dataset, err := client.Datasets.CreateOrUpdate(ctx,
+	dataset, err := client.CreateOrUpdate(ctx,
 		datasets.KindSpatiotemporal,
 		"sentinel2_l2a_catalog",
 		"Sentinel-2 L2A STAC catalog",
@@ -60,7 +60,7 @@ func main() {
 			SourceJSONPointer("/properties/proj:code").
 			JSONSchemaRef("https://stac-extensions.github.io/projection/v2.0.0/schema.json#/definitions/fields/properties/proj:code"),
 	)
-	dataset, err = client.Datasets.CreateOrUpdate(ctx,
+	dataset, err = client.CreateOrUpdate(ctx,
 		datasets.KindSpatiotemporal,
 		"sentinel2_l2a_catalog",
 		"Sentinel-2 L2A STAC catalog",

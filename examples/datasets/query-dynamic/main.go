@@ -20,7 +20,7 @@ func main() {
 	client := datasets.NewClient(client.New())
 
 	// Select a dataset. The dataset metadata contains the protobuf descriptor needed to decode datapoints dynamically.
-	dataset, err := client.Datasets.Get(ctx, "open_data.copernicus.sentinel2_msi")
+	dataset, err := client.Get(ctx, "open_data.copernicus.sentinel2_msi")
 	if err != nil {
 		slog.ErrorContext(ctx, "Failed to get dataset", slog.Any("error", err))
 		return
@@ -34,7 +34,7 @@ func main() {
 	}
 
 	// Select a collection.
-	collection, err := client.Collections.Get(ctx, dataset.ID, "S2A_S2MSI1C")
+	collection, err := client.GetCollection(ctx, dataset.ID, "S2A_S2MSI1C")
 	if err != nil {
 		slog.ErrorContext(ctx, "Failed to get collection", slog.Any("error", err))
 		return
@@ -51,7 +51,7 @@ func main() {
 
 	// Query raw protobuf datapoint bytes and decode them dynamically into maps.
 	datapoints := make([]map[string]any, 0)
-	for rawDatapoint, err := range client.Datapoints.Query(ctx,
+	for rawDatapoint, err := range client.Query(ctx,
 		dataset.ID,
 		datasets.WithCollections(collection),
 		datasets.WithTemporalExtent(query.NewTimeInterval(startDate, endDate)),

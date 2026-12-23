@@ -1,4 +1,4 @@
-package bucket
+package storage
 
 import (
 	"context"
@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	storage "github.com/tilebox/tilebox-go/storage/v1"
+	"github.com/tilebox/tilebox-go/storage/v1/internal/driver"
 )
 
 var (
@@ -29,7 +29,7 @@ func validOrigin(endpoint string) bool {
 // of this bucket. Never include keys, bearer tokens or signatures in errors.
 type sessionTarget struct {
 	id                                          uuid.UUID
-	mode                                        storage.CredentialMode
+	mode                                        CredentialMode
 	provider, endpoint, bucket, region, account string
 	pathStyle, temporary, requesterPays         bool
 }
@@ -44,7 +44,7 @@ func (e *LocalLocationError) Error() string {
 	return "local directory: use os.OpenRoot with the location's path"
 }
 
-func targetOf(s *storage.AccessSession) (sessionTarget, error) {
+func targetOf(s *AccessSession) (sessionTarget, error) {
 	var target sessionTarget
 	invalid := errors.New("invalid storage session credentials or coordinates")
 	if s == nil || s.StorageLocationID == uuid.Nil {
@@ -71,24 +71,24 @@ func targetOf(s *storage.AccessSession) (sessionTarget, error) {
 			!s3Component.MatchString(c.Region) || !validOrigin(c.Endpoint) {
 			return target, invalid
 		}
-		if target.mode == storage.CredentialTileboxManaged {
+		if target.mode == CredentialTileboxManaged {
 			if c.AccessKeyID == "" || c.SecretAccessKey == "" {
 				return target, invalid
 			}
 		} else if c.AccessKeyID != "" || c.SecretAccessKey != "" || c.SessionToken != "" || target.temporary {
 			return target, invalid
 		}
-		if c.RequesterPays && target.mode == storage.CredentialAnonymous {
+		if c.RequesterPays && target.mode == CredentialAnonymous {
 			return target, errors.New("AWS Requester Pays requires authenticated access")
 		}
-		target.provider, target.endpoint, target.bucket, target.region, target.pathStyle = "s3", c.Endpoint, c.Bucket, c.Region, c.ForcePathStyle
+		target.provider, target.endpoint, target.bucket, target.region, target.pathStyle = driver.ProviderS3, c.Endpoint, c.Bucket, c.Region, c.ForcePathStyle
 		target.requesterPays = c.RequesterPays
 	case s.GCS != nil:
 		target.mode = s.GCS.CredentialMode
 		if !bucketName.MatchString(s.GCS.Bucket) || !target.validToken(s.GCS.AccessToken) {
 			return target, invalid
 		}
-		target.provider, target.bucket = "gcs", s.GCS.Bucket
+		target.provider, target.bucket = driver.ProviderGCS, s.GCS.Bucket
 	case s.Azure != nil:
 		c := s.Azure
 		target.mode = c.CredentialMode
@@ -96,12 +96,12 @@ func targetOf(s *storage.AccessSession) (sessionTarget, error) {
 			!target.validToken(c.SASToken) || strings.HasPrefix(c.SASToken, "?") {
 			return target, invalid
 		}
-		target.provider, target.endpoint, target.bucket, target.account = "azure", c.Endpoint, c.Container, c.AccountName
+		target.provider, target.endpoint, target.bucket, target.account = driver.ProviderAzure, c.Endpoint, c.Container, c.AccountName
 	}
 	switch target.mode {
-	case storage.CredentialAnonymous, storage.CredentialClientManaged, storage.CredentialTileboxManaged:
+	case CredentialAnonymous, CredentialClientManaged, CredentialTileboxManaged:
 		return target, nil
-	case storage.CredentialUnspecified:
+	case CredentialUnspecified:
 		fallthrough
 	default:
 		return target, invalid
@@ -109,7 +109,7 @@ func targetOf(s *storage.AccessSession) (sessionTarget, error) {
 }
 
 func (t sessionTarget) validToken(token string) bool {
-	if t.mode == storage.CredentialTileboxManaged {
+	if t.mode == CredentialTileboxManaged {
 		return token != ""
 	}
 	return token == "" && !t.temporary
@@ -117,32 +117,38 @@ func (t sessionTarget) validToken(token string) bool {
 
 type sessionCache struct {
 	target    sessionTarget
-	renew     func(context.Context) (*storage.AccessSession, error)
+	renew     func(context.Context) (*AccessSession, error)
 	mu        sync.Mutex
-	current   *storage.AccessSession
+	current   *driver.Session
 	refreshAt time.Time
 	pending   *refresh
 }
 
 type refresh struct {
 	done           chan struct{}
-	session        *storage.AccessSession
+	session        *driver.Session
 	err            error
 	callerCanceled bool
 }
 
-func newSessionCache(seed *storage.AccessSession, renew func(context.Context) (*storage.AccessSession, error)) (*sessionCache, error) {
+func newSessionCache(seed *AccessSession, renew func(context.Context) (*AccessSession, error)) (*sessionCache, error) {
 	target, err := targetOf(seed)
 	if err != nil {
 		return nil, err
 	}
 	c := &sessionCache{target: target, renew: renew}
-	c.store(seed)
+	c.store(seed, toDriverSession(seed))
 	return c, nil
 }
 
-func (c *sessionCache) store(s *storage.AccessSession) {
-	c.current = s
+func (c *sessionCache) seed() *driver.Session {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.current
+}
+
+func (c *sessionCache) store(s *AccessSession, ds *driver.Session) {
+	c.current = ds
 	if s.ExpiresAt != nil {
 		// Leave time to send the request, but don't continually refresh short grants.
 		lead := min(time.Minute, max(0, time.Until(*s.ExpiresAt)/10))
@@ -150,7 +156,7 @@ func (c *sessionCache) store(s *storage.AccessSession) {
 	}
 }
 
-func (c *sessionCache) get(ctx context.Context) (*storage.AccessSession, error) {
+func (c *sessionCache) get(ctx context.Context) (*driver.Session, error) {
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -183,8 +189,9 @@ func (c *sessionCache) get(ctx context.Context) (*storage.AccessSession, error) 
 	}
 }
 
-func (c *sessionCache) refresh(ctx context.Context, p *refresh) (*storage.AccessSession, error) {
-	var s *storage.AccessSession
+func (c *sessionCache) refresh(ctx context.Context, p *refresh) (*driver.Session, error) {
+	var s *AccessSession
+	var ds *driver.Session
 	var err error
 	completed := false
 	defer func() {
@@ -195,8 +202,8 @@ func (c *sessionCache) refresh(ctx context.Context, p *refresh) (*storage.Access
 		case err != nil:
 			p.err = err
 		default:
-			c.store(s)
-			p.session = s
+			c.store(s, ds)
+			p.session = ds
 		}
 		c.pending = nil
 		close(p.done)
@@ -216,6 +223,8 @@ func (c *sessionCache) refresh(ctx context.Context, p *refresh) (*storage.Access
 				err = errors.New("renewed session changed storage target or credential type")
 			case !time.Now().Before(*s.ExpiresAt):
 				err = errors.New("renewed storage session has expired")
+			default:
+				ds = toDriverSession(s)
 			}
 		}
 	}
@@ -223,5 +232,5 @@ func (c *sessionCache) refresh(ctx context.Context, p *refresh) (*storage.Access
 	if err != nil {
 		return nil, err
 	}
-	return s, nil
+	return ds, nil
 }

@@ -12,9 +12,10 @@ const otelTracerName = "tilebox.com/observability"
 
 // Client is a Tilebox Datasets client.
 type Client struct {
-	Datasets    DatasetClient
-	Collections CollectionClient
-	Datapoints  DatapointClient
+	datasetService       DatasetService
+	collectionService    CollectionService
+	dataAccessService    DataAccessService
+	dataIngestionService DataIngestionService
 }
 
 // NewClient builds Datasets services over a shared Connect client.
@@ -30,16 +31,10 @@ func NewClient(rpcClient *connect.Client, options ...ClientOption) *Client {
 	tracer := cfg.tracerProvider.Tracer(otelTracerName)
 
 	return &Client{
-		Datasets: &datasetClient{
-			service: newDatasetsService(datasetConnectClient, tracer),
-		},
-		Collections: &collectionClient{
-			service: newCollectionService(collectionConnectClient, tracer),
-		},
-		Datapoints: &datapointClient{
-			dataAccessService:    newDataAccessService(dataAccessConnectClient, tracer),
-			dataIngestionService: newDataIngestionService(dataIngestionConnectClient, tracer),
-		},
+		datasetService:       newDatasetsService(datasetConnectClient, tracer),
+		collectionService:    newCollectionService(collectionConnectClient, tracer),
+		dataAccessService:    newDataAccessService(dataAccessConnectClient, tracer),
+		dataIngestionService: newDataIngestionService(dataIngestionConnectClient, tracer),
 	}
 }
 

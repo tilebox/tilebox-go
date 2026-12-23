@@ -107,7 +107,7 @@ func TestSharedNativeClientAcrossDomains(t *testing.T) {
 	account, err := accounts.NewClient(rpc).Account.GetAccountDetails(t.Context())
 	require.NoError(t, err)
 	require.Equal(t, "shared-client", account.GetUserName())
-	listedDatasets, err := datasets.NewClient(rpc).Datasets.List(t.Context())
+	listedDatasets, err := datasets.NewClient(rpc).List(t.Context())
 	require.NoError(t, err)
 	require.Empty(t, listedDatasets)
 	clusters, err := workflows.NewClient(rpc).Clusters.List(t.Context())

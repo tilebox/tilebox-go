@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"iter"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -268,7 +269,8 @@ type JobClient interface {
 	//   - tasks: Non-empty slice of root tasks to run.
 	//
 	// Options:
-	//   - job.WithWorkflowID: scopes all root tasks to a workflow; defaults to unscoped.
+	//   - job.WithWorkflow: resolves a workflow reference and scopes all root tasks to it; mutually exclusive with job.WithWorkflowID.
+	//   - job.WithWorkflowID: scopes all root tasks to a workflow by ID; mutually exclusive with job.WithWorkflow.
 	//   - job.WithClusterSlug: selects the target cluster; defaults to the default cluster.
 	//   - job.WithMaxRetries: sets the automatic retry limit for root tasks; defaults to 0.
 	//
@@ -397,6 +399,7 @@ var _ JobClient = &jobClient{}
 type jobClient struct {
 	service          JobService
 	telemetryService TelemetryService
+	workflowService  WorkflowService
 }
 
 func (c jobClient) Submit(ctx context.Context, jobName string, tasks []Task, options ...job.SubmitOption) (*Job, error) {
@@ -405,16 +408,38 @@ func (c jobClient) Submit(ctx context.Context, jobName string, tasks []Task, opt
 		option(opts)
 	}
 
+	if opts.WorkflowID != nil && opts.WorkflowReference != nil {
+		return nil, errors.New("cannot specify both workflow ID and workflow reference")
+	}
 	if opts.WorkflowID != nil && *opts.WorkflowID == uuid.Nil {
 		return nil, errors.New("workflow ID must be nonzero")
+	}
+	if opts.WorkflowReference != nil && strings.TrimSpace(*opts.WorkflowReference) == "" {
+		return nil, errors.New("workflow reference is required")
 	}
 	jobRequest, err := validateJob(jobName, opts.ClusterSlug, opts.MaxRetries, tasks...)
 	if err != nil {
 		return nil, err
 	}
-	if opts.WorkflowID != nil {
+
+	workflowID := opts.WorkflowID
+	if opts.WorkflowReference != nil {
+		if c.workflowService == nil {
+			return nil, errors.New("workflow service is required to resolve workflow reference")
+		}
+		resolved, err := c.workflowService.GetWorkflow(ctx, *opts.WorkflowReference)
+		if err != nil {
+			return nil, fmt.Errorf("failed to resolve workflow %q: %w", *opts.WorkflowReference, err)
+		}
+		id := resolved.GetId().AsUUID()
+		if id == uuid.Nil {
+			return nil, fmt.Errorf("workflow %q has no valid ID", *opts.WorkflowReference)
+		}
+		workflowID = &id
+	}
+	if workflowID != nil {
 		for _, identifier := range jobRequest.GetTasks().GetIdentifierLookup() {
-			identifier.SetWorkflowId(tileboxv1.NewUUID(*opts.WorkflowID))
+			identifier.SetWorkflowId(tileboxv1.NewUUID(*workflowID))
 		}
 	}
 

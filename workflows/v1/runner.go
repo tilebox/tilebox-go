@@ -17,7 +17,6 @@ import (
 	obslogger "github.com/tilebox/tilebox-go/observability/logger"
 	tileboxv1 "github.com/tilebox/tilebox-go/protogen/tilebox/v1"
 	workflowsv1 "github.com/tilebox/tilebox-go/protogen/workflows/v1"
-	"github.com/tilebox/tilebox-go/storage/v1/bucket"
 	"github.com/tilebox/tilebox-go/workflows/v1/cache"
 	"github.com/tilebox/tilebox-go/workflows/v1/runner"
 	"github.com/tilebox/tilebox-go/workflows/v1/subtask"
@@ -133,7 +132,7 @@ func newTaskRunner(ctx context.Context, service TaskService, clusterClient Clust
 	return newTaskRunnerWithStorage(ctx, service, clusterClient, nil, tracer, options...)
 }
 
-func newTaskRunnerWithStorage(ctx context.Context, service TaskService, clusterClient ClusterClient, storageClient bucket.Client, tracer trace.Tracer, options ...runner.Option) (*TaskRunner, error) {
+func newTaskRunnerWithStorage(ctx context.Context, service TaskService, clusterClient ClusterClient, storageClient cache.BucketClient, tracer trace.Tracer, options ...runner.Option) (*TaskRunner, error) {
 	opts := &runner.Options{
 		ClusterSlug:   "",
 		Logger:        slog.Default(),
@@ -172,7 +171,7 @@ func newTaskRunnerWithStorage(ctx context.Context, service TaskService, clusterC
 	return taskRunner, nil
 }
 
-func resolveRunnerCaches(opts *runner.Options, storageClient bucket.Client) (*cache.Registry, error) {
+func resolveRunnerCaches(opts *runner.Options, storageClient cache.BucketClient) (*cache.Registry, error) {
 	if len(opts.NamedCaches) == 0 {
 		return cache.NewRegistry(map[string]cache.Target{
 			cache.DefaultName: cache.URI(cache.DefaultURI),
@@ -283,6 +282,9 @@ func (t *TaskRunner) executeTask(ctx context.Context, task *workflowsv1.Task) (*
 
 	if task.GetIdentifier() == nil {
 		return nil, errors.New("task has no identifier")
+	}
+	if task.GetIdentifier().HasWorkflowId() && task.GetIdentifier().GetWorkflowId().AsUUID() == uuid.Nil {
+		return nil, errors.New("task workflow ID must be nonzero")
 	}
 	identifier := NewTaskIdentifier(task.GetIdentifier().GetName(), task.GetIdentifier().GetVersion())
 	taskPrototype, found := t.GetRegisteredTask(identifier)
@@ -472,6 +474,7 @@ func SetTaskDisplay(ctx context.Context, display string) error {
 }
 
 // SubmitSubtask queues a child task to be submitted when the current task completes.
+// Subtasks inherit the executing parent task's workflow scope, including unscoped execution.
 // Tasks implementing proto.Message are protobuf-marshaled; all other tasks are JSON-marshaled.
 // Safe to call concurrently from goroutines within the same task execution.
 //
@@ -545,9 +548,18 @@ func SubmitSubtask(ctx context.Context, task Task, options ...subtask.SubmitOpti
 		}
 	}
 
+	var workflowID uuid.UUID
+	if parentIdentifier := executionContext.CurrentTask.GetIdentifier(); parentIdentifier.HasWorkflowId() {
+		workflowID = parentIdentifier.GetWorkflowId().AsUUID()
+		if workflowID == uuid.Nil {
+			return 0, errors.New("task workflow ID must be nonzero")
+		}
+	}
+
 	sub := &futureTask{
 		clusterSlug:  opts.ClusterSlug,
 		identifier:   identifier,
+		workflowID:   workflowID,
 		input:        subtaskInput,
 		dependencies: dependencies,
 		maxRetries:   opts.MaxRetries,
@@ -559,6 +571,7 @@ func SubmitSubtask(ctx context.Context, task Task, options ...subtask.SubmitOpti
 }
 
 // SubmitSubtasks queues every task in tasks as a child of the current task using the same options.
+// Subtasks inherit the executing parent task's workflow scope, including unscoped execution.
 //
 // Parameters:
 //   - ctx: Task execution context passed to ExecutableTask.Execute.

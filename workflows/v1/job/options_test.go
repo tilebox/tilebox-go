@@ -66,6 +66,8 @@ func TestTaskStateStringAndMarshalJSON(t *testing.T) {
 }
 
 func Test_SubmitJobOptions(t *testing.T) {
+	workflowID := uuid.New()
+	workflowRef := "tilebox:scene-qa"
 	tests := []struct {
 		name    string
 		options []SubmitOption
@@ -87,6 +89,24 @@ func Test_SubmitJobOptions(t *testing.T) {
 			},
 			want: SubmitOptions{
 				ClusterSlug: "slug",
+			},
+		},
+		{
+			name: "with workflow ID",
+			options: []SubmitOption{
+				WithWorkflowID(workflowID),
+			},
+			want: SubmitOptions{
+				WorkflowID: &workflowID,
+			},
+		},
+		{
+			name: "with workflow reference",
+			options: []SubmitOption{
+				WithWorkflow(workflowRef),
+			},
+			want: SubmitOptions{
+				WorkflowReference: &workflowRef,
 			},
 		},
 	}

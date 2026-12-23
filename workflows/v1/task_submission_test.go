@@ -3,6 +3,7 @@ package workflows
 import (
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	workflowsv1 "github.com/tilebox/tilebox-go/protogen/workflows/v1"
@@ -237,6 +238,33 @@ func TestMergeFutureTasksToSubmissions(t *testing.T) {
 				// Group 4: task_c_right - depends on group 3
 				assert.Equal(t, []uint32{3}, result.GetTaskGroups()[4].GetDependenciesOnOtherGroups())
 				assert.Equal(t, [][]byte{[]byte("c_right")}, result.GetTaskGroups()[4].GetInputs())
+			},
+		},
+		{
+			name: "preserves and deduplicates workflow scopes",
+			submissions: func() []*futureTask {
+				workflowA := uuid.MustParse("0195c87a-49f6-5ffa-e3cb-92215d057ea6")
+				workflowB := uuid.MustParse("0195c87a-49f6-5ffa-e3cb-92215d057ea7")
+				return []*futureTask{
+					{clusterSlug: "test", identifier: NewTaskIdentifier("TaskA", "v1.0"), workflowID: workflowA, input: []byte("a1")},
+					{clusterSlug: "test", identifier: NewTaskIdentifier("TaskA", "v1.0"), workflowID: workflowA, input: []byte("a2")},
+					{clusterSlug: "test", identifier: NewTaskIdentifier("TaskA", "v1.0"), workflowID: workflowB, input: []byte("b1")},
+					{clusterSlug: "test", identifier: NewTaskIdentifier("TaskA", "v1.0"), input: []byte("unscoped")},
+				}
+			}(),
+			validate: func(t *testing.T, result *workflowsv1.TaskSubmissions) {
+				workflowA := uuid.MustParse("0195c87a-49f6-5ffa-e3cb-92215d057ea6")
+				workflowB := uuid.MustParse("0195c87a-49f6-5ffa-e3cb-92215d057ea7")
+				require.NotNil(t, result)
+				require.Len(t, result.GetTaskGroups(), 1)
+				require.Len(t, result.GetIdentifierLookup(), 3)
+				assert.Equal(t, []uint64{0, 0, 1, 2}, result.GetTaskGroups()[0].GetIdentifierPointers())
+
+				assert.True(t, result.GetIdentifierLookup()[0].HasWorkflowId())
+				assert.Equal(t, workflowA, result.GetIdentifierLookup()[0].GetWorkflowId().AsUUID())
+				assert.True(t, result.GetIdentifierLookup()[1].HasWorkflowId())
+				assert.Equal(t, workflowB, result.GetIdentifierLookup()[1].GetWorkflowId().AsUUID())
+				assert.False(t, result.GetIdentifierLookup()[2].HasWorkflowId())
 			},
 		},
 	}

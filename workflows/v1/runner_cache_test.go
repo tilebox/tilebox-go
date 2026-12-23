@@ -5,18 +5,24 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"testing"
 
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connectinprocess"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tilebox/tilebox-go/client"
 	tileboxv1 "github.com/tilebox/tilebox-go/protogen/tilebox/v1"
 	workflowsv1 "github.com/tilebox/tilebox-go/protogen/workflows/v1"
+	"github.com/tilebox/tilebox-go/protogen/workflows/v1/workflowsv1connect"
 	storage "github.com/tilebox/tilebox-go/storage/v1"
 	"github.com/tilebox/tilebox-go/workflows/v1/cache"
 	"github.com/tilebox/tilebox-go/workflows/v1/runner"
 	"go.opentelemetry.io/otel/trace/noop"
+	"gocloud.dev/blob"
 )
 
 type cacheSceneStats struct {
@@ -97,15 +103,45 @@ func (t *namedCacheTask) Execute(ctx context.Context) error {
 }
 
 type stubStorageAccessClient struct {
-	fn func(ctx context.Context, slug string, permission storage.AccessPermission) (*storage.AccessSession, error)
+	workflowsv1connect.UnimplementedStorageLocationServiceHandler
+
+	fn     func(ctx context.Context, slug string, permission storage.AccessPermission) (*storage.AccessSession, error)
+	once   sync.Once
+	client *storage.Client
 }
 
-func (s *stubStorageAccessClient) CreateAccessSession(ctx context.Context, slug string, permission storage.AccessPermission) (*storage.AccessSession, error) {
-	return s.fn(ctx, slug, permission)
+func (s *stubStorageAccessClient) CreateStorageAccessSession(ctx context.Context, req *workflowsv1.CreateStorageAccessSessionRequest) (*workflowsv1.StorageAccessSession, error) {
+	if req.GetId() != nil {
+		return nil, errors.New("unexpected CreateAccessSessionByID")
+	}
+	sess, err := s.fn(ctx, req.GetSlug(), storage.AccessPermission(req.GetAccess()))
+	if err != nil {
+		return nil, connect.NewError(connect.CodeUnavailable, err.Error())
+	}
+	b := workflowsv1.StorageAccessSession_builder{
+		StorageLocationId: tileboxv1.NewUUID(sess.StorageLocationID),
+	}
+	if sess.Local != nil {
+		b.Local = workflowsv1.StorageLocalConnection_builder{Path: sess.Local.Path}.Build()
+	}
+	return b.Build(), nil
 }
 
-func (s *stubStorageAccessClient) CreateAccessSessionByID(_ context.Context, _ uuid.UUID, _ storage.AccessPermission) (*storage.AccessSession, error) {
-	return nil, errors.New("unexpected CreateAccessSessionByID")
+func (s *stubStorageAccessClient) OpenBucket(ctx context.Context, slug string, options ...storage.BucketOption) (*blob.Bucket, error) {
+	return s.storageClient().OpenBucket(ctx, slug, options...)
+}
+
+func (s *stubStorageAccessClient) OpenBucketByID(ctx context.Context, id uuid.UUID, options ...storage.BucketOption) (*blob.Bucket, error) {
+	return s.storageClient().OpenBucketByID(ctx, id, options...)
+}
+
+func (s *stubStorageAccessClient) storageClient() *storage.Client {
+	s.once.Do(func() {
+		server := connect.NewServer()
+		workflowsv1connect.RegisterStorageLocationServiceHandler(server, s)
+		s.client = storage.NewClient(client.New(client.WithTransport(connectinprocess.New(server))), storage.WithDisableTracing())
+	})
+	return s.client
 }
 
 func makeWorkflowTask(t *testing.T, jobID uuid.UUID, task Task) *workflowsv1.Task {
@@ -252,5 +288,21 @@ func TestTaskRunner_DefaultLazyHostedCacheAndOptions(t *testing.T) {
 			runner.WithNamedCache("scratch", "tbx://b"),
 		)
 		require.ErrorContains(t, err, "differ only by case")
+	})
+
+	t.Run("Client.NewTaskRunner with nil storageClient returns error instead of panicking on tbx cache", func(t *testing.T) {
+		wfClient := &Client{
+			taskService: mockTaskService{},
+			Clusters:    clusterClient,
+			tracer:      tracer,
+		}
+		taskRunner, err := wfClient.NewTaskRunner(t.Context())
+		require.NoError(t, err)
+		defer func() { require.NoError(t, taskRunner.Close()) }()
+
+		c, err := taskRunner.caches.ForJob(uuid.New(), cache.DefaultName)
+		require.NoError(t, err)
+		err = c.Set(t.Context(), "k", "v")
+		require.ErrorContains(t, err, "without a storage client")
 	})
 }

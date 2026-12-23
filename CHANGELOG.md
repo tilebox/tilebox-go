@@ -11,7 +11,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `workflows/v1/cache`: Add a job-scoped workflow cache API with typed key-value views (`cache.Default`, `cache.Named`, `cache.Get[T]`, `cache.Typed[T]`), `cache.Target` constructors (`URI`, `LocationID`, `LocalDir`, `Memory`, `Bucket`), raw Go Cloud bucket access (`OpenBucket`), custom `Codec` support, and a Python-compatible default codec (`[]byte`, JSON, and protobuf).
 - `workflows/v1` and `workflows/v1/runner`: Configure job caches on `TaskRunner` with `runner.WithCache`, `runner.WithNamedCache`, `runner.WithCustomCache`, and `runner.WithNamedCustomCache`, defaulting lazily to `"tbx://default/cache"`, and release runner-owned cache buckets with `TaskRunner.Close`.
-- `storage/v1/bucket`: Export `LocalLocationError` (with `Path`) when opening a local directory storage location via `OpenBucket`, `OpenBucketByID`, or `OpenURI`.
+- `workflows/v1` and `workflows/v1/job`: Add `job.WithWorkflow(reference)` to resolve a workflow slug or namespace-qualified reference and scope submitted root tasks automatically (mutually exclusive with `job.WithWorkflowID`).
+- `storage/v1`: Export `LocalLocationError` (with `Path`) when opening a local directory storage location via `OpenBucket`, `OpenBucketByID`, or `OpenURI`.
+
+### Changed
+
+- **Breaking:** `storage/v1`: Move Go Cloud bucket opening from the removed `storage/v1/bucket` package onto `*storage.Client` (`OpenBucket`, `OpenBucketByID`, `OpenURI`, `WithReadAccess`, `WithWriteAccess`, `ErrDriverNotRegistered`). S3-compatible locations (including Tilebox-hosted buckets, AWS S3, Cloudflare R2, and Tigris) are registered out of the box. Google Cloud Storage and Azure Blob Storage are now opt-in drivers registered via blank imports (`_ "github.com/tilebox/tilebox-go/storage/v1/gcs"` and `_ "github.com/tilebox/tilebox-go/storage/v1/azure"`), avoiding pulling the GCS and Azure SDKs into binaries that do not use them.
+- **Breaking:** `datasets/v1`: Flatten `*datasets.Client` by moving all dataset, collection, and datapoint methods directly onto `*datasets.Client` and removing the `Datasets`, `Collections`, and `Datapoints` subclient fields (`DatasetClient`, `CollectionClient`, `DatapointClient`). Replace `client.Datasets.*` with `client.*`, `client.Collections.{Create,Get,GetOrCreate,Delete,List}` with `client.{CreateCollection,GetCollection,GetOrCreateCollection,DeleteCollection,ListCollections}`, and `client.Datapoints.{GetInto,Query,QueryPage,QueryInto,Ingest,Delete,DeleteIDs}` with `client.{GetDatapointInto,Query,QueryPage,QueryInto,Ingest,DeleteDatapoints,DeleteDatapointIDs}`.
+
+### Fixed
+
+- `workflows/v1`: Propagate the executing parent task's `WorkflowId` scope onto subtasks queued via `SubmitSubtask` and `SubmitSubtasks`, and reject explicit zero or malformed parent workflow IDs instead of falling back to unscoped execution.
 
 ## [0.22.0] - 2026-12-22
 

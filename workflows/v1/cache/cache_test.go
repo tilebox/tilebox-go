@@ -21,14 +21,20 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connectinprocess"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tilebox/tilebox-go/client"
+	tileboxv1 "github.com/tilebox/tilebox-go/protogen/tilebox/v1"
 	workflowsv1 "github.com/tilebox/tilebox-go/protogen/workflows/v1"
+	"github.com/tilebox/tilebox-go/protogen/workflows/v1/workflowsv1connect"
 	storage "github.com/tilebox/tilebox-go/storage/v1"
 	"gocloud.dev/blob"
 	"gocloud.dev/blob/memblob"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 	"pgregory.net/rapid"
 )
 
@@ -56,15 +62,70 @@ func (reversingCodec) Unmarshal(data []byte, dst any) error {
 }
 
 type mockBucketClient struct {
-	fn func(ctx context.Context, slug string, id *uuid.UUID, permission storage.AccessPermission) (*storage.AccessSession, error)
+	workflowsv1connect.UnimplementedStorageLocationServiceHandler
+
+	fn     func(ctx context.Context, slug string, id *uuid.UUID, permission storage.AccessPermission) (*storage.AccessSession, error)
+	once   sync.Once
+	client *storage.Client
 }
 
-func (m *mockBucketClient) CreateAccessSession(ctx context.Context, slug string, permission storage.AccessPermission) (*storage.AccessSession, error) {
-	return m.fn(ctx, slug, nil, permission)
+func (m *mockBucketClient) CreateStorageAccessSession(ctx context.Context, req *workflowsv1.CreateStorageAccessSessionRequest) (*workflowsv1.StorageAccessSession, error) {
+	var id *uuid.UUID
+	if req.GetId() != nil {
+		u := req.GetId().AsUUID()
+		id = &u
+	}
+	s, err := m.fn(ctx, req.GetSlug(), id, storage.AccessPermission(req.GetAccess()))
+	if err != nil {
+		return nil, connect.NewError(connect.CodeUnavailable, err.Error())
+	}
+	return accessSessionToProto(s), nil
 }
 
-func (m *mockBucketClient) CreateAccessSessionByID(ctx context.Context, id uuid.UUID, permission storage.AccessPermission) (*storage.AccessSession, error) {
-	return m.fn(ctx, "", &id, permission)
+func (m *mockBucketClient) OpenBucket(ctx context.Context, slug string, options ...storage.BucketOption) (*blob.Bucket, error) {
+	return m.storageClient().OpenBucket(ctx, slug, options...)
+}
+
+func (m *mockBucketClient) OpenBucketByID(ctx context.Context, id uuid.UUID, options ...storage.BucketOption) (*blob.Bucket, error) {
+	return m.storageClient().OpenBucketByID(ctx, id, options...)
+}
+
+func (m *mockBucketClient) storageClient() *storage.Client {
+	m.once.Do(func() {
+		server := connect.NewServer()
+		workflowsv1connect.RegisterStorageLocationServiceHandler(server, m)
+		m.client = storage.NewClient(client.New(client.WithTransport(connectinprocess.New(server))), storage.WithDisableTracing())
+	})
+	return m.client
+}
+
+func accessSessionToProto(s *storage.AccessSession) *workflowsv1.StorageAccessSession {
+	if s == nil {
+		return nil
+	}
+	b := workflowsv1.StorageAccessSession_builder{
+		StorageLocationId: tileboxv1.NewUUID(s.StorageLocationID),
+	}
+	if s.ExpiresAt != nil {
+		b.ExpiresAt = timestamppb.New(*s.ExpiresAt)
+	}
+	if s.S3 != nil {
+		b.S3 = workflowsv1.StorageS3Connection_builder{
+			CredentialMode:  workflowsv1.StorageCredentialMode(s.S3.CredentialMode),
+			Endpoint:        s.S3.Endpoint,
+			Bucket:          s.S3.Bucket,
+			Region:          s.S3.Region,
+			ForcePathStyle:  s.S3.ForcePathStyle,
+			RequesterPays:   s.S3.RequesterPays,
+			AccessKeyId:     s.S3.AccessKeyID,
+			SecretAccessKey: s.S3.SecretAccessKey,
+			SessionToken:    s.S3.SessionToken,
+		}.Build()
+	}
+	if s.Local != nil {
+		b.Local = workflowsv1.StorageLocalConnection_builder{Path: s.Local.Path}.Build()
+	}
+	return b.Build()
 }
 
 func ulidUUID(t time.Time, randTail uint64) uuid.UUID {
