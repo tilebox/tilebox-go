@@ -37,7 +37,7 @@ func openAzure(ctx context.Context, conn driver.AzureConnection, session driver.
 	if err != nil {
 		return nil, errors.New("invalid Azure endpoint")
 	}
-	containerURL := origin.JoinPath(conn.Container).String()
+	containerURL := origin.JoinPath(url.PathEscape(conn.Container)).String()
 	transport := driver.OriginTransport{Origin: origin, Base: http.DefaultTransport}
 	var opts container.ClientOptions
 	var client *container.Client
