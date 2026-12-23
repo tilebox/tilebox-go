@@ -57,14 +57,14 @@ func TestCollection_String(t *testing.T) {
 	})
 }
 
-func Test_collectionClient_Get(t *testing.T) {
+func Test_Client_GetCollection(t *testing.T) {
 	ctx := context.Background()
 	client := NewReplayClient(t, "collection")
 
-	dataset, err := client.Datasets.Get(ctx, "open_data.asf.ers_sar")
+	dataset, err := client.Get(ctx, "open_data.asf.ers_sar")
 	require.NoError(t, err)
 
-	collection, err := client.Collections.Get(ctx, dataset.ID, "ERS-2")
+	collection, err := client.GetCollection(ctx, dataset.ID, "ERS-2")
 	require.NoError(t, err)
 
 	assert.Equal(t, "ERS-2", collection.Name)
@@ -74,14 +74,14 @@ func Test_collectionClient_Get(t *testing.T) {
 }
 
 // testing only the Get part
-func Test_collectionClient_GetOrCreate(t *testing.T) {
+func Test_Client_GetOrCreateCollection(t *testing.T) {
 	ctx := context.Background()
 	client := NewReplayClient(t, "collection_get_or_create")
 
-	dataset, err := client.Datasets.Get(ctx, "open_data.asf.ers_sar")
+	dataset, err := client.Get(ctx, "open_data.asf.ers_sar")
 	require.NoError(t, err)
 
-	collection, err := client.Collections.GetOrCreate(ctx, dataset.ID, "ERS-2")
+	collection, err := client.GetOrCreateCollection(ctx, dataset.ID, "ERS-2")
 	require.NoError(t, err)
 
 	assert.Equal(t, "ERS-2", collection.Name)
@@ -90,14 +90,14 @@ func Test_collectionClient_GetOrCreate(t *testing.T) {
 	assert.NotZero(t, collection.Count)
 }
 
-func Test_collectionClient_List(t *testing.T) {
+func Test_Client_ListCollections(t *testing.T) {
 	ctx := context.Background()
 	client := NewReplayClient(t, "collections")
 
-	dataset, err := client.Datasets.Get(ctx, "open_data.asf.ers_sar")
+	dataset, err := client.Get(ctx, "open_data.asf.ers_sar")
 	require.NoError(t, err)
 
-	collections, err := client.Collections.List(ctx, dataset.ID)
+	collections, err := client.ListCollections(ctx, dataset.ID)
 	require.NoError(t, err)
 
 	names := lo.Map(collections, func(c *Collection, _ int) string {

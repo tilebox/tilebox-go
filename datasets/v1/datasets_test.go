@@ -38,7 +38,7 @@ func (presentationService) UpdateDataset(_ context.Context, request *datasetsv1.
 func TestDatasetPresentation(t *testing.T) {
 	server := connect.NewServer()
 	datasetsv1connect.RegisterDatasetServiceHandler(server, presentationService{})
-	datasets := NewClient(client.New(client.WithTransport(connectinprocess.New(server)))).Datasets
+	datasets := NewClient(client.New(client.WithTransport(connectinprocess.New(server))))
 	presentation := datasetsv1.DatasetPresentation_builder{DetailsAction: datasetsv1.DatasetDetailsAction_builder{
 		Title: "Notebook", Subtitle: "Explore this dataset", Url: "https://example.org/notebook", ButtonLabel: "Open",
 	}.Build()}.Build()
@@ -141,7 +141,7 @@ func TestClient_Datasets_List(t *testing.T) {
 	ctx := context.Background()
 	client := NewReplayClient(t, "datasets")
 
-	datasets, err := client.Datasets.List(ctx)
+	datasets, err := client.List(ctx)
 	require.NoError(t, err)
 
 	dataset := datasets[0]
@@ -153,7 +153,7 @@ func TestClient_Datasets_Get(t *testing.T) {
 	ctx := context.Background()
 	client := NewReplayClient(t, "dataset")
 
-	dataset, err := client.Datasets.Get(ctx, "open_data.asf.ers_sar")
+	dataset, err := client.Get(ctx, "open_data.asf.ers_sar")
 	require.NoError(t, err)
 
 	assert.Equal(t, "ERS SAR Granules", dataset.Name)
@@ -165,7 +165,7 @@ func TestClient_Datasets_CreateOrUpdate(t *testing.T) {
 	client := NewReplayClient(t, "dataset_create_or_update")
 
 	// create
-	dataset, err := client.Datasets.CreateOrUpdate(ctx,
+	dataset, err := client.CreateOrUpdate(ctx,
 		KindSpatiotemporal,
 		"test_dataset",
 		"Test Dataset",
@@ -188,7 +188,7 @@ func TestClient_Datasets_CreateOrUpdate(t *testing.T) {
 	assert.Equal(t, "test_field", messageType.GetField()[4].GetName())
 
 	// update
-	dataset, err = client.Datasets.CreateOrUpdate(ctx,
+	dataset, err = client.CreateOrUpdate(ctx,
 		KindSpatiotemporal,
 		"test_dataset",
 		"Updated Test Dataset",

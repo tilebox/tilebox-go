@@ -169,10 +169,10 @@ for {
 }
 ```
 
-To read object contents directly, import `github.com/tilebox/tilebox-go/storage/v1/bucket`:
+To read or write object contents directly as a Go Cloud `*blob.Bucket`, call `OpenBucket`, `OpenBucketByID`, or `OpenURI` on `storageClient`:
 
 ```go
-b, err := bucket.OpenBucket(ctx, storageClient, "imagery")
+b, err := storageClient.OpenBucket(ctx, "imagery")
 if err != nil {
 	return err
 }
@@ -186,12 +186,16 @@ _, err = io.Copy(destination, r)
 return err
 ```
 
-`OpenBucketByID` accepts the UUID from a storage-triggered job. Both functions return a Go Cloud
-`*blob.Bucket` for cloud locations. For a local directory, use `os.OpenRoot(session.Local.Path)` with the returned access session.
-The adapter requests a session and uses its credential mode to send unsigned requests, use your cloud credentials,
-or use credentials returned by Tilebox. It renews expiring sessions by location ID. By default, delegated
-sessions are read-write if the location allows writes and read-only otherwise. Pass `bucket.WithReadAccess()`
-to request read-only access, or `bucket.WithWriteAccess()` to require writes. These options do not restrict
+S3-compatible locations (Tilebox-hosted buckets, AWS S3, Cloudflare R2, Tigris, and custom S3) work out of the box.
+For Google Cloud Storage or Azure Blob Storage locations, register the corresponding driver with a blank import
+(`_ "github.com/tilebox/tilebox-go/storage/v1/gcs"` or `_ "github.com/tilebox/tilebox-go/storage/v1/azure"`).
+
+`OpenBucketByID` accepts the UUID from a storage-triggered job, and `OpenURI` opens a `tbx://<slug>[/<prefix>]` URI.
+For a local directory location, `OpenBucket` returns `*storage.LocalLocationError` containing `Path` (use `os.OpenRoot(localErr.Path)`).
+Each bucket requests a session and uses its credential mode to send unsigned requests, use your cloud credentials,
+or use credentials returned by Tilebox, renewing expiring sessions automatically by location ID. By default, delegated
+sessions are read-write if the location allows writes and read-only otherwise. Pass `storage.WithReadAccess()`
+to request read-only access, or `storage.WithWriteAccess()` to require writes. These options do not restrict
 static keys, client-managed credentials, or anonymous access.
 
 ### Filtering Dataset Queries
@@ -221,7 +225,7 @@ func main() {
 	start := time.Date(2026, time.July, 1, 0, 0, 0, 0, time.UTC)
 	end := start.Add(24 * time.Hour)
 
-	datapoints, err := datasets.Collect(client.Datapoints.Query(ctx,
+	datapoints, err := datasets.Collect(client.Query(ctx,
 		datasetID,
 		datasets.WithTemporalExtent(query.NewTimeInterval(start, end)),
 		datasets.WithFilters(
@@ -256,7 +260,7 @@ fields := []datasets.Field{
 }
 ```
 
-Pass these fields to `Datasets.Create`, `Update`, or `CreateOrUpdate`. Supply 1–100 nonempty, unique values per enum.
+Pass these fields to `client.Create`, `Update`, or `CreateOrUpdate`. Supply 1–100 nonempty, unique values per enum.
 The server enforces schema compatibility: non-empty datasets may only append values; empty datasets may replace or reorder the vocabulary.
 The server assigns protobuf symbols and numbers;
 list positions are not enum numbers. Queryable enums do not count toward the queryable string field limit.
@@ -303,7 +307,7 @@ datapoint := dynamicpb.NewMessage(descriptor.MessageDescriptor)
 datapoint.Set(descriptor.MessageDescriptor.Fields().ByName("processing_level"), protoreflect.ValueOfEnum(number))
 datapoint.Set(descriptor.MessageDescriptor.Fields().ByName("time"), protoreflect.ValueOfMessage(timestamppb.Now().ProtoReflect()))
 datapoints := []*dynamicpb.Message{datapoint}
-_, err = client.Datapoints.Ingest(ctx, collection.ID, &datapoints, false)
+_, err = client.Ingest(ctx, collection.ID, &datapoints, false)
 ```
 
 This uses `dynamicpb`, `protoreflect`, and `timestamppb` from `google.golang.org/protobuf`. Set any other required datapoint

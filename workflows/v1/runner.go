@@ -17,7 +17,6 @@ import (
 	obslogger "github.com/tilebox/tilebox-go/observability/logger"
 	tileboxv1 "github.com/tilebox/tilebox-go/protogen/tilebox/v1"
 	workflowsv1 "github.com/tilebox/tilebox-go/protogen/workflows/v1"
-	"github.com/tilebox/tilebox-go/storage/v1/bucket"
 	"github.com/tilebox/tilebox-go/workflows/v1/cache"
 	"github.com/tilebox/tilebox-go/workflows/v1/runner"
 	"github.com/tilebox/tilebox-go/workflows/v1/subtask"
@@ -133,7 +132,7 @@ func newTaskRunner(ctx context.Context, service TaskService, clusterClient Clust
 	return newTaskRunnerWithStorage(ctx, service, clusterClient, nil, tracer, options...)
 }
 
-func newTaskRunnerWithStorage(ctx context.Context, service TaskService, clusterClient ClusterClient, storageClient bucket.Client, tracer trace.Tracer, options ...runner.Option) (*TaskRunner, error) {
+func newTaskRunnerWithStorage(ctx context.Context, service TaskService, clusterClient ClusterClient, storageClient cache.BucketClient, tracer trace.Tracer, options ...runner.Option) (*TaskRunner, error) {
 	opts := &runner.Options{
 		ClusterSlug:   "",
 		Logger:        slog.Default(),
@@ -172,7 +171,7 @@ func newTaskRunnerWithStorage(ctx context.Context, service TaskService, clusterC
 	return taskRunner, nil
 }
 
-func resolveRunnerCaches(opts *runner.Options, storageClient bucket.Client) (*cache.Registry, error) {
+func resolveRunnerCaches(opts *runner.Options, storageClient cache.BucketClient) (*cache.Registry, error) {
 	if len(opts.NamedCaches) == 0 {
 		return cache.NewRegistry(map[string]cache.Target{
 			cache.DefaultName: cache.URI(cache.DefaultURI),

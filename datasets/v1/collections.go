@@ -39,50 +39,13 @@ func (c Collection) String() string {
 	return fmt.Sprintf("Collection %s: %s%s", c.Name, availability, count)
 }
 
-type CollectionClient interface {
-	// Create creates a collection in the target dataset.
-	//
-	// Parameters:
-	//   - datasetID: UUID of the target dataset.
-	//   - name: Unique collection name within the dataset.
-	Create(ctx context.Context, datasetID uuid.UUID, name string) (*Collection, error)
-
-	// Get returns the named collection in the target dataset.
-	//
-	// Parameters:
-	//   - datasetID: UUID of the target dataset.
-	//   - name: Collection name within the dataset.
-	Get(ctx context.Context, datasetID uuid.UUID, name string) (*Collection, error)
-
-	// GetOrCreate returns the named collection in the target dataset, creating it when not found.
-	//
-	// Parameters:
-	//   - datasetID: UUID of the target dataset.
-	//   - name: Collection name within the dataset.
-	GetOrCreate(ctx context.Context, datasetID uuid.UUID, name string) (*Collection, error)
-
-	// Delete removes a collection and its datapoints from the target dataset.
-	//
-	// Parameters:
-	//   - datasetID: UUID of the target dataset.
-	//   - collectionID: UUID of the collection to delete.
-	Delete(ctx context.Context, datasetID uuid.UUID, collectionID uuid.UUID) error
-
-	// List returns every collection in the target dataset.
-	//
-	// Parameters:
-	//   - datasetID: UUID of the target dataset.
-	List(ctx context.Context, datasetID uuid.UUID) ([]*Collection, error)
-}
-
-var _ CollectionClient = &collectionClient{}
-
-type collectionClient struct {
-	service CollectionService
-}
-
-func (c collectionClient) Create(ctx context.Context, datasetID uuid.UUID, name string) (*Collection, error) {
-	response, err := c.service.CreateCollection(ctx, datasetID, name)
+// CreateCollection creates a collection in the target dataset.
+//
+// Parameters:
+//   - datasetID: UUID of the target dataset.
+//   - name: Unique collection name within the dataset.
+func (c *Client) CreateCollection(ctx context.Context, datasetID uuid.UUID, name string) (*Collection, error) {
+	response, err := c.collectionService.CreateCollection(ctx, datasetID, name)
 	if err != nil {
 		return nil, err
 	}
@@ -90,8 +53,13 @@ func (c collectionClient) Create(ctx context.Context, datasetID uuid.UUID, name 
 	return protoToCollection(response), nil
 }
 
-func (c collectionClient) Get(ctx context.Context, datasetID uuid.UUID, name string) (*Collection, error) {
-	response, err := c.service.GetCollectionByName(ctx, datasetID, name)
+// GetCollection returns the named collection in the target dataset.
+//
+// Parameters:
+//   - datasetID: UUID of the target dataset.
+//   - name: Collection name within the dataset.
+func (c *Client) GetCollection(ctx context.Context, datasetID uuid.UUID, name string) (*Collection, error) {
+	response, err := c.collectionService.GetCollectionByName(ctx, datasetID, name)
 	if err != nil {
 		return nil, err
 	}
@@ -99,24 +67,38 @@ func (c collectionClient) Get(ctx context.Context, datasetID uuid.UUID, name str
 	return protoToCollection(response), nil
 }
 
-func (c collectionClient) GetOrCreate(ctx context.Context, datasetID uuid.UUID, name string) (*Collection, error) {
-	collection, err := c.Get(ctx, datasetID, name)
+// GetOrCreateCollection returns the named collection in the target dataset, creating it when not found.
+//
+// Parameters:
+//   - datasetID: UUID of the target dataset.
+//   - name: Collection name within the dataset.
+func (c *Client) GetOrCreateCollection(ctx context.Context, datasetID uuid.UUID, name string) (*Collection, error) {
+	collection, err := c.GetCollection(ctx, datasetID, name)
 	if err != nil {
 		var connectErr *connect.Error
 		if errors.As(err, &connectErr) && connectErr.Code() == connect.CodeNotFound {
-			return c.Create(ctx, datasetID, name)
+			return c.CreateCollection(ctx, datasetID, name)
 		}
 	}
 
 	return collection, err
 }
 
-func (c collectionClient) Delete(ctx context.Context, datasetID uuid.UUID, collectionID uuid.UUID) error {
-	return c.service.DeleteCollection(ctx, datasetID, collectionID)
+// DeleteCollection removes a collection and its datapoints from the target dataset.
+//
+// Parameters:
+//   - datasetID: UUID of the target dataset.
+//   - collectionID: UUID of the collection to delete.
+func (c *Client) DeleteCollection(ctx context.Context, datasetID uuid.UUID, collectionID uuid.UUID) error {
+	return c.collectionService.DeleteCollection(ctx, datasetID, collectionID)
 }
 
-func (c collectionClient) List(ctx context.Context, datasetID uuid.UUID) ([]*Collection, error) {
-	response, err := c.service.ListCollections(ctx, datasetID)
+// ListCollections returns every collection in the target dataset.
+//
+// Parameters:
+//   - datasetID: UUID of the target dataset.
+func (c *Client) ListCollections(ctx context.Context, datasetID uuid.UUID) ([]*Collection, error) {
+	response, err := c.collectionService.ListCollections(ctx, datasetID)
 	if err != nil {
 		return nil, err
 	}

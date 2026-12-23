@@ -14,7 +14,6 @@ import (
 
 	"github.com/google/uuid"
 	storage "github.com/tilebox/tilebox-go/storage/v1"
-	"github.com/tilebox/tilebox-go/storage/v1/bucket"
 	"gocloud.dev/blob"
 	"gocloud.dev/blob/fileblob"
 	"gocloud.dev/blob/memblob"
@@ -25,10 +24,19 @@ const (
 	localDirMode  = 0o700
 )
 
+// BucketClient opens saved Tilebox Storage locations as Go Cloud buckets.
+// *storage.Client implements this interface.
+type BucketClient interface {
+	// OpenBucket opens a cloud storage location by slug.
+	OpenBucket(ctx context.Context, slug string, options ...storage.BucketOption) (*blob.Bucket, error)
+	// OpenBucketByID opens a cloud storage location by UUID.
+	OpenBucketByID(ctx context.Context, id uuid.UUID, options ...storage.BucketOption) (*blob.Bucket, error)
+}
+
 // Registry manages runner-scoped cache targets and lazily opened storage buckets.
 // Safe for concurrent use across goroutines and jobs.
 type Registry struct {
-	storage bucket.Client
+	storage BucketClient
 	entries map[string]*registeredCache
 	names   []string
 	closed  atomic.Bool
@@ -63,7 +71,7 @@ type pendingOpen struct {
 //     may be nil when only local, memory, or pre-opened Bucket caches are configured.
 //
 // Returns: A concurrency-safe Registry whose Close method releases runner-opened buckets.
-func NewRegistry(targets map[string]Target, storageClient bucket.Client) (*Registry, error) {
+func NewRegistry(targets map[string]Target, storageClient BucketClient) (*Registry, error) {
 	entries := make(map[string]*registeredCache, len(targets))
 	names := make([]string, 0, len(targets))
 	namesByLower := make(map[string]string, len(targets))
@@ -327,17 +335,17 @@ func openLocalCacheBucket(dir string) (*blob.Bucket, error) {
 }
 
 // openLocationBucket opens a saved Tilebox Storage location with write access in one session RPC.
-// Cloud locations use storage/v1/bucket with automatic session renewal; validated local directory
+// Cloud locations use storage/v1 with automatic session renewal; validated local directory
 // locations fall back to fileblob with MetadataDontWrite so they match tilebox-python's LocalStore.
-func openLocationBucket(ctx context.Context, client bucket.Client, slug string, id *uuid.UUID) (*blob.Bucket, bool, error) {
+func openLocationBucket(ctx context.Context, client BucketClient, slug string, id *uuid.UUID) (*blob.Bucket, bool, error) {
 	var (
 		b   *blob.Bucket
 		err error
 	)
 	if id != nil {
-		b, err = bucket.OpenBucketByID(ctx, client, *id, bucket.WithWriteAccess())
+		b, err = client.OpenBucketByID(ctx, *id, storage.WithWriteAccess())
 	} else {
-		b, err = bucket.OpenBucket(ctx, client, slug, bucket.WithWriteAccess())
+		b, err = client.OpenBucket(ctx, slug, storage.WithWriteAccess())
 	}
 	if err == nil {
 		return b, false, nil
@@ -345,7 +353,7 @@ func openLocationBucket(ctx context.Context, client bucket.Client, slug string, 
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, false, ctxErr
 	}
-	if localErr, ok := errors.AsType[*bucket.LocalLocationError](err); ok {
+	if localErr, ok := errors.AsType[*storage.LocalLocationError](err); ok {
 		if pathErr := validateLocalDirPath(localErr.Path, true); pathErr != nil {
 			return nil, false, pathErr
 		}

@@ -9,7 +9,7 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/tilebox/tilebox-go/protogen/workflows/v1/workflowsv1connect"
 	storage "github.com/tilebox/tilebox-go/storage/v1"
-	"github.com/tilebox/tilebox-go/storage/v1/bucket"
+	"github.com/tilebox/tilebox-go/workflows/v1/cache"
 	"github.com/tilebox/tilebox-go/workflows/v1/runner"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/trace"
@@ -31,7 +31,7 @@ type Client struct {
 
 	// Used by NewTaskRunner
 	taskService   TaskService
-	storageClient bucket.Client
+	storageClient cache.BucketClient
 	tracer        trace.Tracer
 }
 

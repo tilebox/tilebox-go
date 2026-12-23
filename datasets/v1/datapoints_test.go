@@ -2,7 +2,6 @@ package datasets
 
 import (
 	"context"
-	"iter"
 	"testing"
 	"time"
 
@@ -10,7 +9,6 @@ import (
 	"github.com/paulmach/orb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tilebox/tilebox-go/client"
 	datasetsv1 "github.com/tilebox/tilebox-go/protogen/datasets/v1"
 	examplesv1 "github.com/tilebox/tilebox-go/protogen/examples/v1"
 	tileboxv1 "github.com/tilebox/tilebox-go/protogen/tilebox/v1"
@@ -18,8 +16,8 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-func NewDatapointClient(n int) DatapointClient {
-	return &datapointClient{
+func NewTestClient(n int) *Client {
+	return &Client{
 		dataIngestionService: mockDataIngestionService{},
 		dataAccessService:    mockDataAccessService{n: n},
 	}
@@ -220,21 +218,21 @@ func TestCursor(t *testing.T) {
 	assert.Equal(t, id, parsed.StartingAfter())
 }
 
-func Test_datapointClient_GetInto(t *testing.T) {
+func Test_Client_GetDatapointInto(t *testing.T) {
 	ctx := context.Background()
 	client := NewReplayClient(t, "datapoint_getinto")
 
-	dataset, err := client.Datasets.Get(ctx, "open_data.copernicus.sentinel2_msi")
+	dataset, err := client.Get(ctx, "open_data.copernicus.sentinel2_msi")
 	require.NoError(t, err)
 
-	collection, err := client.Collections.Get(ctx, dataset.ID, "S2B_S2MSI1C")
+	collection, err := client.GetCollection(ctx, dataset.ID, "S2B_S2MSI1C")
 	require.NoError(t, err)
 
 	datapointID := uuid.MustParse("01941f29-c650-202f-6495-c71dd2118fb1")
 
-	t.Run("GetInto", func(t *testing.T) {
+	t.Run("GetDatapointInto", func(t *testing.T) {
 		var datapoint examplesv1.Sentinel2Msi
-		err := client.Datapoints.GetInto(ctx, dataset.ID, datapointID, &datapoint, WithCollectionIDs(collection.ID))
+		err := client.GetDatapointInto(ctx, dataset.ID, datapointID, &datapoint, WithCollectionIDs(collection.ID))
 		require.NoError(t, err)
 
 		assert.Equal(t, "01941f29-c650-202f-6495-c71dd2118fb1", uuid.Must(uuid.FromBytes(datapoint.GetId().GetUuid())).String())
@@ -242,9 +240,9 @@ func Test_datapointClient_GetInto(t *testing.T) {
 		assert.Equal(t, "S2B_MSIL1C_20250101T000019_N0511_R073_T57QWV_20250101T010340.SAFE", datapoint.GetGranuleName())
 	})
 
-	t.Run("GetInto WithSkipData", func(t *testing.T) {
+	t.Run("GetDatapointInto WithSkipData", func(t *testing.T) {
 		var datapoint examplesv1.Sentinel2Msi
-		err := client.Datapoints.GetInto(ctx, dataset.ID, datapointID, &datapoint, WithCollectionIDs(collection.ID), WithSkipData())
+		err := client.GetDatapointInto(ctx, dataset.ID, datapointID, &datapoint, WithCollectionIDs(collection.ID), WithSkipData())
 		require.NoError(t, err)
 
 		assert.Equal(t, "01941f29-c650-202f-6495-c71dd2118fb1", uuid.Must(uuid.FromBytes(datapoint.GetId().GetUuid())).String())
@@ -252,9 +250,9 @@ func Test_datapointClient_GetInto(t *testing.T) {
 	})
 }
 
-func Test_datapointClient_QueryInto(t *testing.T) {
+func Test_Client_QueryInto(t *testing.T) {
 	ctx := context.Background()
-	client := NewDatapointClient(10)
+	client := NewTestClient(10)
 
 	datasetID := uuid.New()
 	collectionID := uuid.New()
@@ -328,9 +326,9 @@ func Test_datapointClient_QueryInto(t *testing.T) {
 	}
 }
 
-func Test_datapointClient_Query_WithLimit(t *testing.T) {
+func Test_Client_Query_WithLimit(t *testing.T) {
 	ctx := context.Background()
-	client := NewDatapointClient(10)
+	client := NewTestClient(10)
 
 	datasetID := uuid.New()
 	timeInterval := query.NewTimeInterval(time.Now(), time.Now().Add(time.Hour))
@@ -341,9 +339,9 @@ func Test_datapointClient_Query_WithLimit(t *testing.T) {
 	assert.Len(t, datapoints, 2)
 }
 
-func Test_datapointClient_QueryPage(t *testing.T) {
+func Test_Client_QueryPage(t *testing.T) {
 	ctx := context.Background()
-	client := NewDatapointClient(10)
+	client := NewTestClient(10)
 
 	datasetID := uuid.New()
 	cursorID := uuid.New()
@@ -357,7 +355,7 @@ func Test_datapointClient_QueryPage(t *testing.T) {
 	assert.Equal(t, mockNextCursorID, page.NextCursor.StartingAfter())
 }
 
-func Test_datapointClient_QueryPage_OpenBounds(t *testing.T) {
+func Test_Client_QueryPage_OpenBounds(t *testing.T) {
 	start := time.Date(2026, time.May, 1, 0, 0, 0, 0, time.UTC)
 	end := start.Add(60 * time.Hour)
 	for _, tc := range []struct {
@@ -373,7 +371,7 @@ func Test_datapointClient_QueryPage_OpenBounds(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			service := &capturingDataAccessService{}
-			client := &datapointClient{dataAccessService: service}
+			client := &Client{dataAccessService: service}
 			options := []QueryOption{WithFilters(query.Field("cloud_cover").LessThan(20.0))}
 			if tc.interval != nil {
 				options = append(options, WithTemporalExtent(tc.interval))
@@ -403,9 +401,9 @@ func Test_datapointClient_QueryPage_OpenBounds(t *testing.T) {
 	}
 }
 
-func Test_datapointClient_QueryPage_WithFilters(t *testing.T) {
+func Test_Client_QueryPage_WithFilters(t *testing.T) {
 	service := &capturingDataAccessService{}
-	client := &datapointClient{dataAccessService: service}
+	client := &Client{dataAccessService: service}
 	timeInterval := query.NewTimeInterval(time.Now(), time.Now().Add(time.Hour))
 
 	_, err := client.QueryPage(
@@ -451,7 +449,7 @@ var resultQueryInto []*examplesv1.Sentinel2Msi
 // BenchmarkCollectAs benchmarks the QueryInto method
 func Benchmark_QueryInto(b *testing.B) {
 	ctx := context.Background()
-	client := NewDatapointClient(1000)
+	client := NewTestClient(1000)
 
 	datasetID := uuid.New()
 	collectionID := uuid.New()
@@ -467,18 +465,18 @@ func Benchmark_QueryInto(b *testing.B) {
 	resultQueryInto = datapoints
 }
 
-func Test_datapointClient_QueryDataset(t *testing.T) {
+func Test_Client_QueryDataset(t *testing.T) {
 	ctx := context.Background()
 	client := NewReplayClient(t, "query")
 
-	dataset, err := client.Datasets.Get(ctx, "open_data.copernicus.sentinel2_msi")
+	dataset, err := client.Get(ctx, "open_data.copernicus.sentinel2_msi")
 	require.NoError(t, err)
 
 	jan2025 := time.Date(2025, time.January, 1, 0, 0, 0, 0, time.UTC)
 	timeInterval := query.NewTimeInterval(jan2025, jan2025.Add(1*time.Hour))
 
 	t.Run("CollectAs", func(t *testing.T) {
-		datapoints, err := CollectAs[*examplesv1.Sentinel2Msi](client.Datapoints.Query(ctx, dataset.ID, WithTemporalExtent(timeInterval)))
+		datapoints, err := CollectAs[*examplesv1.Sentinel2Msi](client.Query(ctx, dataset.ID, WithTemporalExtent(timeInterval)))
 		require.NoError(t, err)
 
 		assert.Len(t, datapoints, 1459)
@@ -488,7 +486,7 @@ func Test_datapointClient_QueryDataset(t *testing.T) {
 	})
 
 	t.Run("CollectAs WithSkipData", func(t *testing.T) {
-		datapoints, err := CollectAs[*examplesv1.Sentinel2Msi](client.Datapoints.Query(ctx, dataset.ID, WithTemporalExtent(timeInterval), WithSkipData()))
+		datapoints, err := CollectAs[*examplesv1.Sentinel2Msi](client.Query(ctx, dataset.ID, WithTemporalExtent(timeInterval), WithSkipData()))
 		require.NoError(t, err)
 
 		assert.Len(t, datapoints, 1459)
@@ -497,14 +495,14 @@ func Test_datapointClient_QueryDataset(t *testing.T) {
 	})
 }
 
-func Test_datapointClient_QueryCollections(t *testing.T) {
+func Test_Client_QueryCollections(t *testing.T) {
 	ctx := context.Background()
 	client := NewReplayClient(t, "query_collections")
 
-	dataset, err := client.Datasets.Get(ctx, "open_data.copernicus.sentinel2_msi")
+	dataset, err := client.Get(ctx, "open_data.copernicus.sentinel2_msi")
 	require.NoError(t, err)
 
-	collection, err := client.Collections.Get(ctx, dataset.ID, "S2B_S2MSI1C")
+	collection, err := client.GetCollection(ctx, dataset.ID, "S2B_S2MSI1C")
 	require.NoError(t, err)
 	assert.Equal(t, "S2B_S2MSI1C", collection.Name)
 
@@ -512,7 +510,7 @@ func Test_datapointClient_QueryCollections(t *testing.T) {
 	timeInterval := query.NewTimeInterval(jan2025, jan2025.Add(1*time.Hour))
 
 	t.Run("CollectAs", func(t *testing.T) {
-		datapoints, err := CollectAs[*examplesv1.Sentinel2Msi](client.Datapoints.Query(ctx, dataset.ID, WithCollectionIDs(collection.ID), WithTemporalExtent(timeInterval)))
+		datapoints, err := CollectAs[*examplesv1.Sentinel2Msi](client.Query(ctx, dataset.ID, WithCollectionIDs(collection.ID), WithTemporalExtent(timeInterval)))
 		require.NoError(t, err)
 
 		assert.Len(t, datapoints, 437)
@@ -522,7 +520,7 @@ func Test_datapointClient_QueryCollections(t *testing.T) {
 	})
 
 	t.Run("CollectAs WithSkipData", func(t *testing.T) {
-		datapoints, err := CollectAs[*examplesv1.Sentinel2Msi](client.Datapoints.Query(ctx, dataset.ID, WithCollectionIDs(collection.ID), WithTemporalExtent(timeInterval), WithSkipData()))
+		datapoints, err := CollectAs[*examplesv1.Sentinel2Msi](client.Query(ctx, dataset.ID, WithCollectionIDs(collection.ID), WithTemporalExtent(timeInterval), WithSkipData()))
 		require.NoError(t, err)
 
 		assert.Len(t, datapoints, 437)
@@ -532,12 +530,12 @@ func Test_datapointClient_QueryCollections(t *testing.T) {
 }
 
 type mockService struct {
-	DatapointClient
+	DataAccessService
 
 	data [][]byte
 }
 
-func NewMockDatapointClient(tb testing.TB, n int) DatapointClient {
+func newMockQueryClient(tb testing.TB, n int) *Client {
 	// generate some mock data
 	data := make([][]byte, n)
 	for i := range n {
@@ -556,19 +554,17 @@ func NewMockDatapointClient(tb testing.TB, n int) DatapointClient {
 		data[i] = message
 	}
 
-	return &mockService{
-		data: data,
+	return &Client{
+		dataAccessService: &mockService{data: data},
 	}
 }
 
-func (s *mockService) Query(_ context.Context, _ uuid.UUID, _ ...QueryOption) iter.Seq2[[]byte, error] {
-	return func(yield func([]byte, error) bool) {
-		for _, data := range s.data {
-			if !yield(data, nil) {
-				return
-			}
-		}
-	}
+func (s *mockService) Query(_ context.Context, _ uuid.UUID, _ []uuid.UUID, _ *datasetsv1.QueryFilters, _ *tileboxv1.Pagination, _ bool) (*datasetsv1.QueryResultPage, error) {
+	return datasetsv1.QueryResultPage_builder{
+		Data: datasetsv1.RepeatedAny_builder{
+			Value: s.data,
+		}.Build(),
+	}.Build(), nil
 }
 
 // result is used to avoid the compiler optimizing away the benchmark output
@@ -582,13 +578,12 @@ func BenchmarkCollectAs(b *testing.B) {
 	collectionID := uuid.New()                    // dummy collection ID
 	queryInterval := query.NewEmptyTimeInterval() // dummy time interval
 
-	client := NewClient(client.New())
-	client.Datapoints = NewMockDatapointClient(b, 1000)
+	client := newMockQueryClient(b, 1000)
 
 	var r []*examplesv1.Sentinel2Msi // used to avoid the compiler optimizing the output
 	b.Run("CollectAs", func(b *testing.B) {
 		for range b.N {
-			data := client.Datapoints.Query(ctx, datasetID, WithCollectionIDs(collectionID), WithTemporalExtent(queryInterval))
+			data := client.Query(ctx, datasetID, WithCollectionIDs(collectionID), WithTemporalExtent(queryInterval))
 			r, _ = CollectAs[*examplesv1.Sentinel2Msi](data)
 		}
 	})
@@ -596,7 +591,7 @@ func BenchmarkCollectAs(b *testing.B) {
 
 	b.Run("Marshal and no reflection", func(b *testing.B) {
 		for range b.N {
-			data := client.Datapoints.Query(ctx, datasetID, WithCollectionIDs(collectionID), WithTemporalExtent(queryInterval))
+			data := client.Query(ctx, datasetID, WithCollectionIDs(collectionID), WithTemporalExtent(queryInterval))
 			datapoints := make([]*examplesv1.Sentinel2Msi, 0, 1000)
 			for datapoint, err := range data {
 				if err != nil {
@@ -615,7 +610,7 @@ func BenchmarkCollectAs(b *testing.B) {
 
 	b.Run("No marshal and no reflection", func(b *testing.B) {
 		for range b.N {
-			data := client.Datapoints.Query(ctx, datasetID, WithCollectionIDs(collectionID), WithTemporalExtent(queryInterval))
+			data := client.Query(ctx, datasetID, WithCollectionIDs(collectionID), WithTemporalExtent(queryInterval))
 			datapoints := make([][]byte, 0, 1000)
 			for datapoint, err := range data {
 				if err != nil {
@@ -627,9 +622,9 @@ func BenchmarkCollectAs(b *testing.B) {
 	})
 }
 
-func Test_datapointClient_Ingest(t *testing.T) {
+func Test_Client_Ingest(t *testing.T) {
 	ctx := context.Background()
-	client := NewDatapointClient(10)
+	client := NewTestClient(10)
 
 	collectionID := uuid.New()
 
