@@ -3,6 +3,7 @@ package workflows
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
@@ -238,6 +239,159 @@ func TestJobClient_SubmitWorkflowScope(t *testing.T) {
 	_, err := client.Submit(t.Context(), "invalid scope", tasks, job.WithWorkflowID(uuid.Nil))
 	require.EqualError(t, err, "workflow ID must be nonzero")
 	assert.Len(t, service.reqs, 3, "an explicit zero must not submit unscoped work")
+}
+
+func TestJobClient_SubmitWithWorkflowReference(t *testing.T) {
+	workflowID := uuid.New()
+	tasks := []Task{&identifiableTask{}, &testTask1{}}
+
+	t.Run("resolves reference and scopes root tasks", func(t *testing.T) {
+		jobSvc := &mockJobService{}
+		wfSvc := &fakeWorkflowService{
+			workflow: workflowsv1.Workflow_builder{
+				Id:        tileboxv1.NewUUID(workflowID),
+				Reference: "tilebox:scene-qa",
+			}.Build(),
+		}
+		client := jobClient{service: jobSvc, workflowService: wfSvc}
+
+		_, err := client.Submit(t.Context(), "by-ref", tasks, job.WithWorkflow("tilebox:scene-qa"), job.WithClusterSlug("gpu"))
+		require.NoError(t, err)
+		assert.Equal(t, "tilebox:scene-qa", wfSvc.getSlug)
+		require.Len(t, jobSvc.reqs, 1)
+		lookup := jobSvc.reqs[0].GetTasks().GetIdentifierLookup()
+		require.Len(t, lookup, 2)
+		for _, identifier := range lookup {
+			assert.True(t, identifier.HasWorkflowId())
+			assert.Equal(t, workflowID, identifier.GetWorkflowId().AsUUID())
+		}
+	})
+
+	t.Run("fails when resolution fails without submitting", func(t *testing.T) {
+		jobSvc := &mockJobService{}
+		resolveErr := errors.New("workflow not found")
+		wfSvc := &fakeWorkflowService{err: resolveErr}
+		client := jobClient{service: jobSvc, workflowService: wfSvc}
+
+		_, err := client.Submit(t.Context(), "missing-wf", tasks, job.WithWorkflow("does-not-exist"))
+		require.ErrorIs(t, err, resolveErr)
+		assert.Equal(t, "does-not-exist", wfSvc.getSlug)
+		assert.Empty(t, jobSvc.reqs)
+	})
+
+	t.Run("fails when resolved workflow has zero ID", func(t *testing.T) {
+		jobSvc := &mockJobService{}
+		wfSvc := &fakeWorkflowService{
+			workflow: workflowsv1.Workflow_builder{Reference: "broken"}.Build(),
+		}
+		client := jobClient{service: jobSvc, workflowService: wfSvc}
+
+		_, err := client.Submit(t.Context(), "zero-id", tasks, job.WithWorkflow("broken"))
+		require.ErrorContains(t, err, "has no valid ID")
+		assert.Empty(t, jobSvc.reqs)
+	})
+
+	t.Run("rejects empty or whitespace reference before RPC", func(t *testing.T) {
+		for _, ref := range []string{"", "   "} {
+			jobSvc := &mockJobService{}
+			wfSvc := &fakeWorkflowService{err: errors.New("unexpected RPC")}
+			client := jobClient{service: jobSvc, workflowService: wfSvc}
+
+			_, err := client.Submit(t.Context(), "empty-ref", tasks, job.WithWorkflow(ref))
+			require.EqualError(t, err, "workflow reference is required")
+			assert.Empty(t, wfSvc.getSlug)
+			assert.Empty(t, jobSvc.reqs)
+		}
+	})
+
+	t.Run("rejects combining WithWorkflow and WithWorkflowID", func(t *testing.T) {
+		for _, opts := range [][]job.SubmitOption{
+			{job.WithWorkflow("scene-qa"), job.WithWorkflowID(workflowID)},
+			{job.WithWorkflowID(workflowID), job.WithWorkflow("scene-qa")},
+		} {
+			jobSvc := &mockJobService{}
+			wfSvc := &fakeWorkflowService{err: errors.New("unexpected RPC")}
+			client := jobClient{service: jobSvc, workflowService: wfSvc}
+
+			_, err := client.Submit(t.Context(), "both", tasks, opts...)
+			require.EqualError(t, err, "cannot specify both workflow ID and workflow reference")
+			assert.Empty(t, wfSvc.getSlug)
+			assert.Empty(t, jobSvc.reqs)
+		}
+	})
+
+	t.Run("validates tasks before resolving workflow", func(t *testing.T) {
+		jobSvc := &mockJobService{}
+		wfSvc := &fakeWorkflowService{err: errors.New("unexpected RPC")}
+		client := jobClient{service: jobSvc, workflowService: wfSvc}
+
+		_, err := client.Submit(t.Context(), "no-tasks", nil, job.WithWorkflow("scene-qa"))
+		require.EqualError(t, err, "no tasks to submit")
+		assert.Empty(t, wfSvc.getSlug)
+		assert.Empty(t, jobSvc.reqs)
+	})
+
+	t.Run("fails cleanly when workflowService is nil", func(t *testing.T) {
+		jobSvc := &mockJobService{}
+		client := jobClient{service: jobSvc}
+
+		_, err := client.Submit(t.Context(), "no-wf-svc", tasks, job.WithWorkflow("scene-qa"))
+		require.EqualError(t, err, "workflow service is required to resolve workflow reference")
+		assert.Empty(t, jobSvc.reqs)
+	})
+
+	t.Run("NewClient resolves workflow reference over Connect RPC", func(t *testing.T) {
+		var gotRef string
+		var gotSubmit *workflowsv1.SubmitJobRequest
+		jobID := uuid.New()
+
+		server := connect.NewServer()
+		workflowsv1connect.RegisterWorkflowsServiceHandler(server, &submitWorkflowTestHandler{
+			getWorkflow: func(_ context.Context, req *workflowsv1.GetWorkflowRequest) (*workflowsv1.Workflow, error) {
+				gotRef = req.GetWorkflowReference()
+				return workflowsv1.Workflow_builder{
+					Id:        tileboxv1.NewUUID(workflowID),
+					Reference: gotRef,
+				}.Build(), nil
+			},
+		})
+		workflowsv1connect.RegisterJobServiceHandler(server, &submitWorkflowTestHandler{
+			submitJob: func(_ context.Context, req *workflowsv1.SubmitJobRequest) (*workflowsv1.Job, error) {
+				gotSubmit = req
+				return workflowsv1.Job_builder{
+					Id:   tileboxv1.NewUUID(jobID),
+					Name: req.GetJobName(),
+				}.Build(), nil
+			},
+		})
+
+		wfClient := NewClient(client.New(client.WithTransport(connectinprocess.New(server))), WithDisableTracing())
+		submitted, err := wfClient.Jobs.Submit(t.Context(), "rpc-by-ref", tasks, job.WithWorkflow("my-workflow"))
+		require.NoError(t, err)
+		assert.Equal(t, jobID, submitted.ID)
+		assert.Equal(t, "my-workflow", gotRef)
+		require.NotNil(t, gotSubmit)
+		for _, identifier := range gotSubmit.GetTasks().GetIdentifierLookup() {
+			assert.True(t, identifier.HasWorkflowId())
+			assert.Equal(t, workflowID, identifier.GetWorkflowId().AsUUID())
+		}
+	})
+}
+
+type submitWorkflowTestHandler struct {
+	workflowsv1connect.UnimplementedWorkflowsServiceHandler
+	workflowsv1connect.UnimplementedJobServiceHandler
+
+	getWorkflow func(context.Context, *workflowsv1.GetWorkflowRequest) (*workflowsv1.Workflow, error)
+	submitJob   func(context.Context, *workflowsv1.SubmitJobRequest) (*workflowsv1.Job, error)
+}
+
+func (h *submitWorkflowTestHandler) GetWorkflow(ctx context.Context, req *workflowsv1.GetWorkflowRequest) (*workflowsv1.Workflow, error) {
+	return h.getWorkflow(ctx, req)
+}
+
+func (h *submitWorkflowTestHandler) SubmitJob(ctx context.Context, req *workflowsv1.SubmitJobRequest) (*workflowsv1.Job, error) {
+	return h.submitJob(ctx, req)
 }
 
 func Test_jobClient_Get(t *testing.T) {

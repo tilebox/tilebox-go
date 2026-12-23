@@ -57,7 +57,7 @@ func NewClient(rpcClient *connect.Client, options ...ClientOption) *Client {
 	automationService := &automationService{automationClient: automationConnectClient, tracer: tracer}
 
 	return &Client{
-		Jobs:                 &jobClient{service: newJobService(jobConnectClient, tracer), telemetryService: newTelemetryService(telemetryConnectClient, tracer)},
+		Jobs:                 &jobClient{service: newJobService(jobConnectClient, tracer), telemetryService: newTelemetryService(telemetryConnectClient, tracer), workflowService: workflowService},
 		Clusters:             &clusterClient{service: workflowService},
 		Workflows:            &workflowClient{service: workflowService},
 		Automations:          &automationClient{service: automationService},

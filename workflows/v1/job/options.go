@@ -12,14 +12,30 @@ type SubmitOptions struct {
 	MaxRetries  int64
 	ClusterSlug string
 	// WorkflowID scopes all root tasks to a workflow. Nil leaves them unscoped.
+	// Mutually exclusive with WorkflowReference.
 	WorkflowID *uuid.UUID
+	// WorkflowReference scopes all root tasks to the workflow identified by reference, resolved before submission.
+	// Nil leaves them unscoped. Mutually exclusive with WorkflowID.
+	WorkflowReference *string
 }
 
 type SubmitOption func(*SubmitOptions)
 
+// WithWorkflow scopes all root tasks in this submission to the workflow identified by reference,
+// resolving it via Workflows.Get before submitting.
+// The reference may be a local slug (such as "my-workflow") or a namespace-qualified reference
+// (such as "tilebox:my-workflow"). It must be non-empty and cannot be combined with WithWorkflowID.
+// Omitting both WithWorkflow and WithWorkflowID leaves tasks unscoped, including submissions made inside a task.
+func WithWorkflow(reference string) SubmitOption {
+	return func(cfg *SubmitOptions) {
+		cfg.WorkflowReference = &reference
+	}
+}
+
 // WithWorkflowID scopes all root tasks in this submission to the given workflow.
-// Resolve a workflow reference with Workflows.Get and use its ID. The ID must be nonzero.
-// Omitting this option leaves tasks unscoped, including submissions made inside a task.
+// Resolve a workflow reference with Workflows.Get and use its ID, or use WithWorkflow to resolve it automatically.
+// The ID must be nonzero and cannot be combined with WithWorkflow.
+// Omitting both WithWorkflow and WithWorkflowID leaves tasks unscoped, including submissions made inside a task.
 func WithWorkflowID(workflowID uuid.UUID) SubmitOption {
 	return func(cfg *SubmitOptions) {
 		cfg.WorkflowID = &workflowID

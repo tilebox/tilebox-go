@@ -6,7 +6,9 @@ import (
 
 	"github.com/cespare/xxhash/v2"
 	mapset "github.com/deckarep/golang-set/v3"
+	"github.com/google/uuid"
 	"github.com/samber/lo"
+	tileboxv1 "github.com/tilebox/tilebox-go/protogen/tilebox/v1"
 	workflowsv1 "github.com/tilebox/tilebox-go/protogen/workflows/v1"
 )
 
@@ -14,10 +16,17 @@ import (
 type futureTask struct {
 	clusterSlug  string
 	identifier   TaskIdentifier
+	workflowID   uuid.UUID
 	input        []byte
 	dependencies []uint32
 	maxRetries   int64
 	optional     bool
+}
+
+type scopedTaskIdentifier struct {
+	name       string
+	version    string
+	workflowID uuid.UUID
 }
 
 // taskGroupKey is used to group tasks by their dependencies and dependants.
@@ -130,15 +139,20 @@ func mergeFutureTasksToSubmissions(submissions []*futureTask) *workflowsv1.TaskS
 	}
 
 	clusterSlugs := newFastIndexLookup[string]()
-	identifiers := newFastIndexLookup[TaskIdentifier]()
+	identifiers := newFastIndexLookup[scopedTaskIdentifier]()
 	displays := newFastIndexLookup[string]()
 
 	for i, submission := range submissions {
 		groupIndex := taskIndexToGroupIndex[i]
 		group := groups[groupIndex]
 
+		scopedID := scopedTaskIdentifier{
+			name:       submission.identifier.Name(),
+			version:    submission.identifier.Version(),
+			workflowID: submission.workflowID,
+		}
 		group.inputs = append(group.inputs, submission.input)
-		group.identifierPointers = append(group.identifierPointers, identifiers.appendIfUnique(submission.identifier))
+		group.identifierPointers = append(group.identifierPointers, identifiers.appendIfUnique(scopedID))
 		group.clusterSlugPointers = append(group.clusterSlugPointers, clusterSlugs.appendIfUnique(submission.clusterSlug))
 		group.displayPointers = append(group.displayPointers, displays.appendIfUnique(submission.identifier.Display()))
 		group.maxRetriesValues = append(group.maxRetriesValues, submission.maxRetries)
@@ -157,11 +171,15 @@ func mergeFutureTasksToSubmissions(submissions []*futureTask) *workflowsv1.TaskS
 		}.Build()
 	})
 
-	protoIdentifiers := lo.Map(identifiers.values, func(id TaskIdentifier, _ int) *workflowsv1.TaskIdentifier {
-		return workflowsv1.TaskIdentifier_builder{
-			Name:    id.Name(),
-			Version: id.Version(),
+	protoIdentifiers := lo.Map(identifiers.values, func(id scopedTaskIdentifier, _ int) *workflowsv1.TaskIdentifier {
+		identifier := workflowsv1.TaskIdentifier_builder{
+			Name:    id.name,
+			Version: id.version,
 		}.Build()
+		if id.workflowID != uuid.Nil {
+			identifier.SetWorkflowId(tileboxv1.NewUUID(id.workflowID))
+		}
+		return identifier
 	})
 
 	return workflowsv1.TaskSubmissions_builder{

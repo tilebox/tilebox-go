@@ -973,3 +973,114 @@ func TestRunnerFibonacciWorkflow(t *testing.T) {
 	assert.Equal(t, 1, cache["fib_2"])
 	assert.Equal(t, 1, cache["fib_1"])
 }
+
+type scopeParentTask struct{}
+
+func (t *scopeParentTask) Identifier() TaskIdentifier {
+	return NewTaskIdentifier("tilebox.com/test/ScopeParent", "v1.0")
+}
+
+func (t *scopeParentTask) Execute(ctx context.Context) error {
+	first, err := SubmitSubtask(ctx, &testTask1{})
+	if err != nil {
+		return err
+	}
+	_, err = SubmitSubtasks(ctx, []Task{&testTask2{}, &testTask1{}}, subtask.WithDependencies(first))
+	return err
+}
+
+func TestExecuteTaskSubtaskWorkflowScopeInheritance(t *testing.T) {
+	workflowID := uuid.New()
+
+	tests := []struct {
+		name           string
+		parentScope    *tileboxv1.ID
+		wantWorkflowID *uuid.UUID
+		wantFailed     bool
+	}{
+		{
+			name:           "scoped parent propagates workflow ID to subtasks",
+			parentScope:    tileboxv1.NewUUID(workflowID),
+			wantWorkflowID: &workflowID,
+		},
+		{
+			name:           "unscoped parent keeps subtasks unscoped",
+			parentScope:    nil,
+			wantWorkflowID: nil,
+		},
+		{
+			name:        "explicit zero workflow ID on parent fails closed",
+			parentScope: tileboxv1.ID_builder{Uuid: uuid.Nil[:]}.Build(),
+			wantFailed:  true,
+		},
+		{
+			name:        "malformed workflow ID bytes on parent fails closed",
+			parentScope: tileboxv1.ID_builder{Uuid: []byte("bad")}.Build(),
+			wantFailed:  true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tracer := noop.NewTracerProvider().Tracer("")
+			runner, err := newTaskRunner(t.Context(), mockTaskService{}, clusterClient{service: &mockClusterService{}}, tracer)
+			require.NoError(t, err)
+			require.NoError(t, runner.RegisterTasks(&scopeParentTask{}))
+
+			taskIdentifier := workflowsv1.TaskIdentifier_builder{
+				Name:    "tilebox.com/test/ScopeParent",
+				Version: "v1.0",
+			}.Build()
+			if tt.parentScope != nil {
+				taskIdentifier.SetWorkflowId(tt.parentScope)
+			}
+
+			task := workflowsv1.Task_builder{
+				Id:         tileboxv1.NewUUID(uuid.New()),
+				Identifier: taskIdentifier,
+				Input:      []byte("{}"),
+				Job: workflowsv1.Job_builder{
+					Id: tileboxv1.NewUUID(uuid.New()),
+				}.Build(),
+			}.Build()
+
+			resp, err := runner.ExecuteTask(t.Context(), task)
+			require.NoError(t, err)
+			if tt.wantFailed {
+				assert.Nil(t, resp.GetComputedTask())
+				require.NotNil(t, resp.GetFailedTask())
+				return
+			}
+			require.NotNil(t, resp.GetComputedTask())
+
+			lookup := resp.GetComputedTask().GetSubTasks().GetIdentifierLookup()
+			require.Len(t, lookup, 2, "two distinct subtask types should be deduplicated into 2 lookup entries")
+			for _, id := range lookup {
+				if tt.wantWorkflowID != nil {
+					assert.True(t, id.HasWorkflowId())
+					assert.Equal(t, *tt.wantWorkflowID, id.GetWorkflowId().AsUUID())
+				} else {
+					assert.False(t, id.HasWorkflowId())
+				}
+			}
+		})
+	}
+
+	t.Run("SubmitSubtask rejects malformed parent workflow ID directly", func(t *testing.T) {
+		tracer := noop.NewTracerProvider().Tracer("")
+		runner, err := newTaskRunner(t.Context(), mockTaskService{}, clusterClient{service: &mockClusterService{}}, tracer)
+		require.NoError(t, err)
+
+		ctx := runner.withTaskExecutionContext(t.Context(), workflowsv1.Task_builder{
+			Id: tileboxv1.NewUUID(uuid.New()),
+			Identifier: workflowsv1.TaskIdentifier_builder{
+				Name:       "Parent",
+				Version:    "v1.0",
+				WorkflowId: tileboxv1.ID_builder{Uuid: uuid.Nil[:]}.Build(),
+			}.Build(),
+		}.Build())
+
+		_, err = SubmitSubtask(ctx, &testTask1{})
+		require.EqualError(t, err, "task workflow ID must be nonzero")
+	})
+}
