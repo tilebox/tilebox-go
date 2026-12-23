@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `workflows/v1/cache`: Add a job-scoped workflow cache API with typed key-value views (`cache.Default`, `cache.Named`, `cache.Get[T]`, `cache.Typed[T]`), `cache.Target` constructors (`URI`, `LocationID`, `LocalDir`, `Memory`, `Bucket`), raw Go Cloud bucket access (`OpenBucket`), custom `Codec` support, and a Python-compatible default codec (`[]byte`, JSON, and protobuf).
 - `workflows/v1` and `workflows/v1/runner`: Configure job caches on `TaskRunner` with `runner.WithCache`, `runner.WithNamedCache`, `runner.WithCustomCache`, and `runner.WithNamedCustomCache`, defaulting lazily to `"tbx://default/cache"`, and release runner-owned cache buckets with `TaskRunner.Close`.
 - `workflows/v1` and `workflows/v1/job`: Add `job.WithWorkflow(reference)` to resolve a workflow slug or namespace-qualified reference and scope submitted root tasks automatically (mutually exclusive with `job.WithWorkflowID`).
+- `workflows/v1`: Add task-context client accessors (`workflows.Datasets(ctx)`, `workflows.Storage(ctx)`, `workflows.Jobs(ctx)`) returning the runner's shared authenticated clients, along with `workflows.ErrNotInTaskContext` and context injectors (`workflows.WithDatasets`, `workflows.WithStorage`, `workflows.WithJobs`) for unit tests and overrides.
 - `storage/v1`: Export `LocalLocationError` (with `Path`) when opening a local directory storage location via `OpenBucket`, `OpenBucketByID`, or `OpenURI`.
 
 ### Changed

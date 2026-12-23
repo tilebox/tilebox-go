@@ -22,7 +22,6 @@ import (
 	"github.com/tilebox/tilebox-go/workflows/v1/cache"
 	"github.com/tilebox/tilebox-go/workflows/v1/runner"
 	"go.opentelemetry.io/otel/trace/noop"
-	"gocloud.dev/blob"
 )
 
 type cacheSceneStats struct {
@@ -127,14 +126,6 @@ func (s *stubStorageAccessClient) CreateStorageAccessSession(ctx context.Context
 	return b.Build(), nil
 }
 
-func (s *stubStorageAccessClient) OpenBucket(ctx context.Context, slug string, options ...storage.BucketOption) (*blob.Bucket, error) {
-	return s.storageClient().OpenBucket(ctx, slug, options...)
-}
-
-func (s *stubStorageAccessClient) OpenBucketByID(ctx context.Context, id uuid.UUID, options ...storage.BucketOption) (*blob.Bucket, error) {
-	return s.storageClient().OpenBucketByID(ctx, id, options...)
-}
-
 func (s *stubStorageAccessClient) storageClient() *storage.Client {
 	s.once.Do(func() {
 		server := connect.NewServer()
@@ -216,7 +207,7 @@ func TestTaskRunner_DefaultLazyHostedCacheAndOptions(t *testing.T) {
 			},
 		}
 
-		taskRunner, err := newTaskRunnerWithStorage(t.Context(), mockTaskService{}, clusterClient, storageClient, tracer)
+		taskRunner, err := newTaskRunnerWithClients(t.Context(), mockTaskService{}, clusterClient, taskClients{storage: storageClient.storageClient()}, tracer)
 		require.NoError(t, err)
 		defer func() { require.NoError(t, taskRunner.Close()) }()
 

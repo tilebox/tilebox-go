@@ -7,9 +7,9 @@ import (
 	"strings"
 
 	"connectrpc.com/connect/v2"
+	datasets "github.com/tilebox/tilebox-go/datasets/v1"
 	"github.com/tilebox/tilebox-go/protogen/workflows/v1/workflowsv1connect"
 	storage "github.com/tilebox/tilebox-go/storage/v1"
-	"github.com/tilebox/tilebox-go/workflows/v1/cache"
 	"github.com/tilebox/tilebox-go/workflows/v1/runner"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/trace"
@@ -30,9 +30,10 @@ type Client struct {
 	EnvironmentVariables EnvironmentVariableClient
 
 	// Used by NewTaskRunner
-	taskService   TaskService
-	storageClient cache.BucketClient
-	tracer        trace.Tracer
+	taskService    TaskService
+	datasetsClient *datasets.Client
+	storageClient  *storage.Client
+	tracer         trace.Tracer
 }
 
 // NewClient builds Workflows services over a shared Connect client.
@@ -47,8 +48,10 @@ func NewClient(rpcClient *connect.Client, options ...ClientOption) *Client {
 	workflowConnectClient := workflowsv1connect.NewWorkflowsServiceClient(rpcClient)
 	automationConnectClient := workflowsv1connect.NewAutomationServiceClient(rpcClient)
 
+	var datasetsOptions []datasets.ClientOption
 	var storageOptions []storage.ClientOption
 	if cfg.disableTracing {
+		datasetsOptions = append(datasetsOptions, datasets.WithDisableTracing())
 		storageOptions = append(storageOptions, storage.WithDisableTracing())
 	}
 
@@ -63,14 +66,16 @@ func NewClient(rpcClient *connect.Client, options ...ClientOption) *Client {
 		Automations:          &automationClient{service: automationService},
 		EnvironmentVariables: &environmentVariableClient{service: workflowsv1connect.NewResourceServiceClient(rpcClient), tracer: tracer},
 
-		taskService:   newTaskService(taskConnectClient, tracer),
-		storageClient: storage.NewClient(rpcClient, storageOptions...),
-		tracer:        tracer,
+		taskService:    newTaskService(taskConnectClient, tracer),
+		datasetsClient: datasets.NewClient(rpcClient, datasetsOptions...),
+		storageClient:  storage.NewClient(rpcClient, storageOptions...),
+		tracer:         tracer,
 	}
 }
 
 // NewTaskRunner creates a TaskRunner bound to a cluster, verifying the cluster exists on the server.
 // Metrics use the global OpenTelemetry meter provider unless disabled.
+// Tasks executed by this runner can access shared authenticated clients via Datasets(ctx), Storage(ctx), and Jobs(ctx).
 // By default, tasks get a lazy job-scoped cache backed by "tbx://default/cache"; call Close() when
 // shutting down to release any runner-opened cache buckets.
 //
@@ -83,7 +88,11 @@ func NewClient(rpcClient *connect.Client, options ...ClientOption) *Client {
 //   - runner.WithCustomCache: configures the default job-scoped cache from a cache.Target.
 //   - runner.WithNamedCustomCache: registers a named job-scoped cache from a cache.Target.
 func (c *Client) NewTaskRunner(ctx context.Context, options ...runner.Option) (*TaskRunner, error) {
-	return newTaskRunnerWithStorage(ctx, c.taskService, c.Clusters, c.storageClient, c.tracer, options...)
+	return newTaskRunnerWithClients(ctx, c.taskService, c.Clusters, taskClients{
+		datasets: c.datasetsClient,
+		storage:  c.storageClient,
+		jobs:     c.Jobs,
+	}, c.tracer, options...)
 }
 
 // NewPollingTaskRunner creates a PollingTaskRunner for a resolved cluster and custom TaskExecutor.

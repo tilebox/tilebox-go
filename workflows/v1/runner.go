@@ -121,6 +121,7 @@ type TaskRunner struct {
 	service         TaskService
 	taskDefinitions map[taskIdentifier]ExecutableTask
 	caches          *cache.Registry
+	clients         taskClients
 
 	cluster string
 	tracer  trace.Tracer
@@ -129,10 +130,10 @@ type TaskRunner struct {
 }
 
 func newTaskRunner(ctx context.Context, service TaskService, clusterClient ClusterClient, tracer trace.Tracer, options ...runner.Option) (*TaskRunner, error) {
-	return newTaskRunnerWithStorage(ctx, service, clusterClient, nil, tracer, options...)
+	return newTaskRunnerWithClients(ctx, service, clusterClient, taskClients{}, tracer, options...)
 }
 
-func newTaskRunnerWithStorage(ctx context.Context, service TaskService, clusterClient ClusterClient, storageClient cache.BucketClient, tracer trace.Tracer, options ...runner.Option) (*TaskRunner, error) {
+func newTaskRunnerWithClients(ctx context.Context, service TaskService, clusterClient ClusterClient, clients taskClients, tracer trace.Tracer, options ...runner.Option) (*TaskRunner, error) {
 	opts := &runner.Options{
 		ClusterSlug:   "",
 		Logger:        slog.Default(),
@@ -142,7 +143,14 @@ func newTaskRunnerWithStorage(ctx context.Context, service TaskService, clusterC
 		option(opts)
 	}
 
-	caches, err := resolveRunnerCaches(opts, storageClient)
+	clients.jobs = normalizeJobClient(clients.jobs)
+
+	var bucketClient cache.BucketClient
+	if clients.storage != nil {
+		bucketClient = clients.storage
+	}
+
+	caches, err := resolveRunnerCaches(opts, bucketClient)
 	if err != nil {
 		return nil, err
 	}
@@ -161,6 +169,7 @@ func newTaskRunnerWithStorage(ctx context.Context, service TaskService, clusterC
 		service:         service,
 		taskDefinitions: make(map[taskIdentifier]ExecutableTask),
 		caches:          caches,
+		clients:         clients,
 
 		cluster: cluster.Slug,
 		tracer:  tracer,

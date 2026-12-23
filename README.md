@@ -343,6 +343,11 @@ func (t *HelloTask) Identifier() workflows.TaskIdentifier {
 }
 ```
 
+Inside `Execute`, access the runner's shared authenticated Tilebox clients with `workflows.Datasets(ctx)`,
+`workflows.Storage(ctx)`, and `workflows.Jobs(ctx)`. Outside a `TaskRunner`, attach test or custom clients with
+`workflows.WithDatasets`, `workflows.WithStorage`, and `workflows.WithJobs` (otherwise RPC calls fail with
+`workflows.ErrNotInTaskContext`).
+
 ### Submitting a Job
 
 Here we create a Workflows client and submit a job with a single task:
