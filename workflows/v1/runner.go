@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/tilebox/tilebox-go/internal/clientconfig"
 	"github.com/tilebox/tilebox-go/internal/span"
 	obslogger "github.com/tilebox/tilebox-go/observability/logger"
 	tileboxv1 "github.com/tilebox/tilebox-go/protogen/tilebox/v1"
@@ -122,6 +123,7 @@ type TaskRunner struct {
 	taskDefinitions map[taskIdentifier]ExecutableTask
 	caches          *cache.Registry
 	clients         taskClients
+	closeTelemetry  func(context.Context)
 
 	cluster string
 	tracer  trace.Tracer
@@ -129,28 +131,40 @@ type TaskRunner struct {
 	metrics *taskRunnerMetrics
 }
 
-func newTaskRunner(ctx context.Context, service TaskService, clusterClient ClusterClient, tracer trace.Tracer, options ...runner.Option) (*TaskRunner, error) {
-	return newTaskRunnerWithClients(ctx, service, clusterClient, taskClients{}, tracer, options...)
+type taskRunnerConfig struct {
+	service           TaskService
+	clusterClient     ClusterClient
+	clients           taskClients
+	tracer            trace.Tracer
+	telemetryEndpoint clientconfig.TelemetryEndpoint
+	disableTracing    bool
 }
 
-func newTaskRunnerWithClients(ctx context.Context, service TaskService, clusterClient ClusterClient, clients taskClients, tracer trace.Tracer, options ...runner.Option) (*TaskRunner, error) {
+func newTaskRunner(ctx context.Context, service TaskService, clusterClient ClusterClient, tracer trace.Tracer, options ...runner.Option) (*TaskRunner, error) {
+	return newTaskRunnerWithConfig(ctx, taskRunnerConfig{
+		service:       service,
+		clusterClient: clusterClient,
+		tracer:        tracer,
+	}, options...)
+}
+
+func newTaskRunnerWithConfig(ctx context.Context, cfg taskRunnerConfig, options ...runner.Option) (*TaskRunner, error) {
 	opts := &runner.Options{
 		ClusterSlug:   "",
-		Logger:        slog.Default(),
 		MeterProvider: otel.GetMeterProvider(),
 	}
 	for _, option := range options {
 		option(opts)
 	}
 
-	clients = clients.normalized()
+	clients := cfg.clients.normalized()
 
 	caches, err := resolveRunnerCaches(opts, clients.bucketClient())
 	if err != nil {
 		return nil, err
 	}
 
-	cluster, err := clusterClient.Get(ctx, opts.ClusterSlug)
+	cluster, err := cfg.clusterClient.Get(ctx, opts.ClusterSlug)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get cluster: %w", err)
 	}
@@ -160,18 +174,33 @@ func newTaskRunnerWithClients(ctx context.Context, service TaskService, clusterC
 		return nil, fmt.Errorf("failed to create task runner metrics: %w", err)
 	}
 
+	var closeTelemetry func(context.Context)
+	if !opts.DisableTelemetry {
+		closeTelemetry = acquireRunnerTelemetry(ctx, cfg.telemetryEndpoint, !cfg.disableTracing)
+	}
+
+	if opts.Logger == nil {
+		opts.Logger = slog.Default()
+	}
+
+	tracer := cfg.tracer
+	if tracer == nil {
+		tracer = otel.GetTracerProvider().Tracer(otelTracerName)
+	}
+
 	taskRunner := &TaskRunner{
-		service:         service,
+		service:         cfg.service,
 		taskDefinitions: make(map[taskIdentifier]ExecutableTask),
 		caches:          caches,
 		clients:         clients,
+		closeTelemetry:  closeTelemetry,
 
 		cluster: cluster.Slug,
 		tracer:  tracer,
 		logger:  opts.Logger,
 		metrics: metrics,
 	}
-	taskRunner.pollingRunner = NewPollingTaskRunner(service, cluster.Slug, taskRunner, opts.Logger)
+	taskRunner.pollingRunner = NewPollingTaskRunner(cfg.service, cluster.Slug, taskRunner, opts.Logger)
 	return taskRunner, nil
 }
 
@@ -192,14 +221,24 @@ func resolveRunnerCaches(opts *runner.Options, storageClient cache.BucketClient)
 	return cache.NewRegistry(targets, storageClient)
 }
 
-// Close releases any storage buckets lazily opened by this runner's caches.
+// Close releases any storage buckets lazily opened by this runner's caches and
+// flushes any pending Tilebox telemetry.
 // Close is idempotent and should be called after RunAll or RunForever returns.
 // Caller-supplied cache.Bucket(...) handles are not closed.
 func (t *TaskRunner) Close() error {
-	if t == nil || t.caches == nil {
+	if t == nil {
 		return nil
 	}
-	return t.caches.Close()
+	var cacheErr error
+	if t.caches != nil {
+		cacheErr = t.caches.Close()
+	}
+	if t.closeTelemetry != nil {
+		closeCtx, cancel := context.WithTimeout(context.Background(), telemetryFlushTimeout)
+		defer cancel()
+		t.closeTelemetry(closeCtx)
+	}
+	return cacheErr
 }
 
 // GetRegisteredTask looks up the registered ExecutableTask matching identifier's name and version.
@@ -301,9 +340,16 @@ func (t *TaskRunner) executeTask(ctx context.Context, task *workflowsv1.Task) (*
 		return nil, fmt.Errorf("task %s is not registered on this runner", task.GetIdentifier().GetName())
 	}
 
-	return span.StartJobSpan(ctx, t.tracer, fmt.Sprintf("task/%s", identifier.Name()), task.GetJob(), func(ctx context.Context) (taskExecutionContext *taskExecutionContext, err error) { //nolint:nonamedreturns // needed to return a value in case of panic
+	taskID := task.GetId().AsUUID()
+	taskIDString := taskID.String()
+	rootTracer := t.tracer
+	if rootTracer != nil {
+		rootTracer = taskTracer{delegate: rootTracer, taskID: taskID}
+	}
+
+	return span.StartJobSpan(ctx, rootTracer, fmt.Sprintf("task/%s", identifier.Name()), task.GetJob(), func(ctx context.Context) (taskExecutionContext *taskExecutionContext, err error) { //nolint:nonamedreturns // needed to return a value in case of panic
 		t.logger.DebugContext(ctx, "executing task",
-			slog.String("task_id", task.GetId().AsUUID().String()),
+			slog.String("task_id", taskIDString),
 			slog.String("task", identifier.Name()),
 			slog.String("version", identifier.Version()),
 		)
@@ -349,7 +395,7 @@ func (t *TaskRunner) executeTask(ctx context.Context, task *workflowsv1.Task) (*
 
 		executionContext := t.withTaskExecutionContext(ctx, task)
 		taskExecutionContext = getTaskExecutionContext(executionContext)
-		executionContext = obslogger.ContextWithSlogAttributes(executionContext, slog.String("task_id", task.GetId().AsUUID().String()))
+		executionContext = obslogger.ContextWithSlogAttributes(executionContext, slog.String("task_id", taskIDString))
 		err = taskStruct.Execute(executionContext)
 
 		executionTime := time.Since(beforeTime)
@@ -692,18 +738,6 @@ func DefaultProgress() ProgressTracker {
 // Call Add and Done with a task execution context to record updates.
 func Progress(label string) ProgressTracker {
 	return &progressTracker{label: label}
-}
-
-// WithTaskSpanResult calls WithSpanResult to wrap f in a tracing span using the current task runner's tracer.
-// If ctx is not a task execution context or the runner has no tracer, f runs without creating a span.
-func WithTaskSpanResult[Result any](ctx context.Context, name string, f func(ctx context.Context) (Result, error)) (Result, error) {
-	return WithSpanResult(ctx, name, f)
-}
-
-// WithTaskSpan calls WithSpan to wrap f in a tracing span using the current task runner's tracer.
-// If ctx is not a task execution context or the runner has no tracer, f runs without creating a span.
-func WithTaskSpan(ctx context.Context, name string, f func(ctx context.Context) error) error {
-	return WithSpan(ctx, name, f)
 }
 
 var divs = []time.Duration{

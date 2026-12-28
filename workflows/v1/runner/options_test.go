@@ -48,6 +48,15 @@ func Test_Options(t *testing.T) {
 			},
 		},
 		{
+			name: "with disable telemetry",
+			options: []Option{
+				WithDisableTelemetry(),
+			},
+			want: Options{
+				DisableTelemetry: true,
+			},
+		},
+		{
 			name: "with cache uri",
 			options: []Option{
 				WithCache("tbx://workflow-cache/cache", cache.WithCodec(cache.DefaultCodec())),

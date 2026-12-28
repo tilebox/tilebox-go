@@ -1,6 +1,7 @@
 package logger
 
 import (
+	"bytes"
 	"context"
 	"log/slog"
 	"testing"
@@ -42,7 +43,7 @@ func TestTracingAndLevelFilterHandlerAddsTraceAndContextAttrsAndSpanEvent(t *tes
 	ctx = ContextWithSlogAttributes(ctx, slog.String("task_id", "019e070c-63b8-ce26-7a15-cec85a85de2b"))
 
 	sink := &recordingHandler{}
-	logHandler := &tracingAndlevelFilterHandler{level: slog.LevelInfo, next: sink, addSpanEvent: true}
+	logHandler := &tracingAndlevelFilterHandler{level: slog.LevelInfo, next: sink}
 	slog.New(logHandler).InfoContext(ctx, "hello", slog.String("custom", "value"))
 	span.End()
 
@@ -83,4 +84,32 @@ func otelAttrs(kvs []attribute.KeyValue) map[string]string {
 		attrs[string(kv.Key)] = kv.Value.AsString()
 	}
 	return attrs
+}
+
+func TestConsoleHandlerOmitsTraceAndTaskContextAttrs(t *testing.T) {
+	spanRecorder := tracetest.NewSpanRecorder()
+	tracerProvider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spanRecorder))
+	tracer := tracerProvider.Tracer("test")
+
+	ctx, span := tracer.Start(t.Context(), "test-span")
+	ctx = ContextWithSlogAttributes(ctx, slog.String("task_id", "019e070c-63b8-ce26-7a15-cec85a85de2b"))
+
+	var output bytes.Buffer
+	consoleLogger := slog.New(newConsoleHandlerWithWriter(&output, WithLevel(slog.LevelInfo)))
+	consoleLogger.DebugContext(ctx, "filtered debug")
+	consoleLogger.InfoContext(ctx, "hello console", slog.String("scene_id", "S2A"))
+	span.End()
+
+	rendered := output.String()
+	assert.Contains(t, rendered, "hello console")
+	assert.Contains(t, rendered, "scene_id=")
+	assert.Contains(t, rendered, "S2A")
+	assert.NotContains(t, rendered, "filtered debug")
+	assert.NotContains(t, rendered, "task_id")
+	assert.NotContains(t, rendered, "trace_id")
+	assert.NotContains(t, rendered, "span_id")
+
+	endedSpans := spanRecorder.Ended()
+	require.Len(t, endedSpans, 1)
+	assert.Empty(t, endedSpans[0].Events())
 }

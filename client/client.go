@@ -8,12 +8,15 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
+	"github.com/tilebox/tilebox-go/internal/clientconfig"
 )
 
 // New creates a Connect client that can be shared by Accounts, Datasets, Storage,
 // and Workflows. Defaults are https://api.tilebox.com, TILEBOX_API_KEY, SDK metadata,
 // and binary Connect over pooled HTTP/2 (HTTP/1.1 fallback) with transient retries.
-// Construction does not configure global telemetry providers or loggers.
+// Construction does not configure global telemetry providers or loggers; when used with
+// workflows.Client.NewTaskRunner, the resolved HTTP(S) URL and API key enable automatic
+// Tilebox telemetry export unless disabled.
 func New(options ...Option) *connect.Client {
 	cfg := config{
 		url: "https://api.tilebox.com", apiKey: os.Getenv("TILEBOX_API_KEY"),
@@ -23,8 +26,9 @@ func New(options ...Option) *connect.Client {
 	for _, option := range options {
 		option(&cfg)
 	}
+	hasCustomTransport := cfg.transport != nil || cfg.httpClient != nil || cfg.httpTransport != nil
+	var socketPath string
 	if cfg.transport == nil {
-		var socketPath string
 		if !strings.HasPrefix(cfg.url, "https://") && !strings.HasPrefix(cfg.url, "http://") {
 			socketPath, cfg.url = cfg.url, "http://localhost"
 		}
@@ -33,8 +37,15 @@ func New(options ...Option) *connect.Client {
 		}
 		cfg.transport = connecthttp.NewTransport(cfg.httpClient, cfg.url, cfg.transportOptions...)
 	}
-	return connect.NewClient(cfg.transport,
+	rpcClient := connect.NewClient(cfg.transport,
 		append(cfg.interceptors, newClientHeadersInterceptor(cfg.apiKey, cfg.metadata.HeaderValue()))...)
+	if apiKey := strings.TrimSpace(cfg.apiKey); !hasCustomTransport && socketPath == "" && apiKey != "" {
+		clientconfig.Register(rpcClient, clientconfig.TelemetryEndpoint{
+			URL:    cfg.url,
+			APIKey: apiKey,
+		})
+	}
+	return rpcClient
 }
 
 type config struct {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"os"
 
 	"github.com/tilebox/tilebox-go/client"
 	"github.com/tilebox/tilebox-go/observability"
@@ -60,7 +59,6 @@ func main() {
 	}
 	otel.SetTracerProvider(tileboxTracerProvider) // set the tilebox tracer provider as the global OTEL tracer provider
 
-	workflows.ConfigureTileboxTelemetry(ctx, "https://api.tilebox.com", os.Getenv("TILEBOX_API_KEY"))
 	client := workflows.NewClient(client.New())
 
 	job, err := client.Jobs.Submit(ctx, "Axiom Observability",
@@ -73,11 +71,14 @@ func main() {
 
 	slog.InfoContext(ctx, "Job submitted", slog.String("job_id", job.ID.String()))
 
+	// NewTaskRunner automatically composes Tilebox OTLP export alongside the Axiom providers above.
+	// Pass runner.WithDisableTelemetry() to export only to Axiom.
 	taskRunner, err := client.NewTaskRunner(ctx)
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to create task runner", slog.Any("error", err))
 		return
 	}
+	defer func() { _ = taskRunner.Close() }()
 
 	if err := taskRunner.RegisterTasks(&MyAxiomTask{}); err != nil {
 		slog.ErrorContext(ctx, "failed to register tasks", slog.Any("error", err))

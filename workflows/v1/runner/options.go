@@ -18,9 +18,10 @@ type NamedCache struct {
 
 // Options contains the configuration for Tilebox Workflows Task Runner.
 type Options struct {
-	ClusterSlug   string
-	Logger        *slog.Logger
-	MeterProvider metric.MeterProvider
+	ClusterSlug      string
+	Logger           *slog.Logger
+	MeterProvider    metric.MeterProvider
+	DisableTelemetry bool
 
 	NamedCaches []NamedCache
 }
@@ -45,6 +46,13 @@ func WithRunnerLogger(logger *slog.Logger) Option {
 func WithDisableMetrics() Option {
 	return func(cfg *Options) {
 		cfg.MeterProvider = noop.NewMeterProvider()
+	}
+}
+
+// WithDisableTelemetry disables automatic Tilebox OTLP trace and log export when creating a TaskRunner.
+func WithDisableTelemetry() Option {
+	return func(cfg *Options) {
+		cfg.DisableTelemetry = true
 	}
 }
 

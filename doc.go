@@ -21,9 +21,10 @@
 //	workflowsClient := workflows.NewClient(rpcClient)
 //
 // Configure URL, authentication, metadata, transport, and retries through client.New
-// options. Domain constructors do not configure telemetry exporters. Call
-// workflows.ConfigureTileboxTelemetry(ctx, apiURL, apiKey) before constructing
-// domain clients to export traces and logs to Tilebox.
+// options. TaskRunner automatically enables Tilebox OTLP trace and log export using
+// client.New's HTTP(S) URL and API key unless runner.WithDisableTelemetry is set.
+// Call workflows.ConfigureTileboxTelemetry(ctx) explicitly to export telemetry outside
+// a TaskRunner or customize the exported log level.
 //
 // List all datasets:
 //

@@ -19,6 +19,7 @@ import (
 	accounts "github.com/tilebox/tilebox-go/accounts/v1"
 	"github.com/tilebox/tilebox-go/client"
 	datasets "github.com/tilebox/tilebox-go/datasets/v1"
+	"github.com/tilebox/tilebox-go/internal/clientconfig"
 	accountspb "github.com/tilebox/tilebox-go/protogen/accounts/v1alpha1"
 	"github.com/tilebox/tilebox-go/protogen/accounts/v1alpha1/accountsv1alpha1connect"
 	datasetspb "github.com/tilebox/tilebox-go/protogen/datasets/v1"
@@ -255,4 +256,53 @@ func TestClientUnixSocketRetries(t *testing.T) {
 		require.Equal(t, "custom socket payload", response.GetValue())
 		require.EqualValues(t, 3, attempts.Load())
 	})
+}
+
+func TestClientTelemetryEndpointRegistration(t *testing.T) {
+	t.Setenv("TILEBOX_API_KEY", "env-key")
+
+	defaultRPC := client.New()
+	endpoint, ok := clientconfig.Lookup(defaultRPC)
+	require.True(t, ok)
+	require.Equal(t, clientconfig.TelemetryEndpoint{URL: "https://api.tilebox.com", APIKey: "env-key"}, endpoint)
+
+	customURLRPC := client.New(client.WithURL("http://127.0.0.1:8089"), client.WithAPIKey("explicit-key"))
+	endpoint, ok = clientconfig.Lookup(customURLRPC)
+	require.True(t, ok)
+	require.Equal(t, clientconfig.TelemetryEndpoint{URL: "http://127.0.0.1:8089", APIKey: "explicit-key"}, endpoint)
+
+	for _, tc := range []struct {
+		name string
+		rpc  *connect.Client
+	}{
+		{
+			name: "empty API key",
+			rpc:  client.New(client.WithAPIKey("")),
+		},
+		{
+			name: "whitespace API key",
+			rpc:  client.New(client.WithAPIKey("   ")),
+		},
+		{
+			name: "unix socket URL",
+			rpc:  client.New(client.WithURL("/tmp/tilebox.sock"), client.WithAPIKey("key")),
+		},
+		{
+			name: "custom Connect transport",
+			rpc:  client.New(client.WithTransport(connectinprocess.New(connect.NewServer())), client.WithAPIKey("key")),
+		},
+		{
+			name: "custom HTTP client",
+			rpc:  client.New(client.WithURL("https://api.tilebox.com"), client.WithAPIKey("key"), client.WithHTTPClient(&http.Client{})),
+		},
+		{
+			name: "custom HTTP transport",
+			rpc:  client.New(client.WithURL("https://api.tilebox.com"), client.WithAPIKey("key"), client.WithHTTPTransport(client.NewHTTPTransport())),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, ok := clientconfig.Lookup(tc.rpc)
+			require.False(t, ok)
+		})
+	}
 }

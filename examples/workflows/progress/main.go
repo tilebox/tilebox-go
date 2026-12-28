@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"log/slog"
-	"os"
 
 	"github.com/tilebox/tilebox-go/client"
 	"github.com/tilebox/tilebox-go/workflows/v1"
@@ -45,7 +44,6 @@ func (t *ProgressSubTask) Execute(ctx context.Context) error {
 func main() {
 	ctx := context.Background()
 	workflows.ConfigureConsoleLogging(slog.LevelDebug)
-	workflows.ConfigureTileboxTelemetry(ctx, "https://api.tilebox.com", os.Getenv("TILEBOX_API_KEY"))
 	client := workflows.NewClient(client.New())
 
 	job, err := client.Jobs.Submit(ctx, "progress-example",
@@ -66,6 +64,7 @@ func main() {
 		slog.ErrorContext(ctx, "failed to create task runner", slog.Any("error", err))
 		return
 	}
+	defer func() { _ = runner.Close() }()
 
 	err = runner.RegisterTasks(&ProgressRootTask{}, &ProgressSubTask{})
 	if err != nil {
