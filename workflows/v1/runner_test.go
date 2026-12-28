@@ -495,41 +495,12 @@ func TestSetTaskDisplay(t *testing.T) {
 
 	currentTaskID := uuid.New()
 
-	type args struct {
-		display string
-	}
-	tests := []struct {
-		name        string
-		args        args
-		wantErr     bool
-		wantDisplay string
-	}{
-		{
-			name: "SetTaskDisplay",
-			args: args{
-				display: "my task",
-			},
-			wantDisplay: "my task",
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			ctx := runner.withTaskExecutionContext(context.Background(), workflowsv1.Task_builder{
-				Id: tileboxv1.ID_builder{Uuid: currentTaskID[:]}.Build(),
-			}.Build())
+	ctx := runner.withTaskExecutionContext(context.Background(), workflowsv1.Task_builder{
+		Id: tileboxv1.ID_builder{Uuid: currentTaskID[:]}.Build(),
+	}.Build())
 
-			err := SetTaskDisplay(ctx, tt.args.display)
-			if tt.wantErr {
-				require.Error(t, err, "expected an error, got none")
-				return
-			}
-			require.NoError(t, err, "got an unexpected error")
-
-			te := getTaskExecutionContext(ctx)
-
-			assert.Equal(t, tt.wantDisplay, te.CurrentTask.GetDisplay())
-		})
-	}
+	SetTaskDisplay(ctx, "my task")
+	assert.Equal(t, "my task", TaskDisplay(ctx))
 }
 
 func TestSubmitSubtask(t *testing.T) {

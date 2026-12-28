@@ -41,6 +41,8 @@ type TaskExecutor interface {
 type TaskExecutionError struct {
 	Err             error
 	ProgressUpdates []*workflowsv1.Progress
+
+	display *string
 }
 
 func (e *TaskExecutionError) Error() string {
@@ -369,12 +371,16 @@ func (r *PollingTaskRunner) executeTask(ctx context.Context, task *workflowsv1.T
 
 func failedTaskFromError(task *workflowsv1.Task, taskError error) *workflowsv1.TaskFailedRequest {
 	progressUpdates := []*workflowsv1.Progress(nil)
+	display := task.GetDisplay()
 	if executionError, ok := errors.AsType[*TaskExecutionError](taskError); ok {
 		progressUpdates = executionError.ProgressUpdates
+		if executionError.display != nil {
+			display = *executionError.display
+		}
 	}
 	return workflowsv1.TaskFailedRequest_builder{
 		TaskId:  task.GetId(),
-		Display: failedTaskDisplay(task.GetDisplay(), taskError),
+		Display: failedTaskDisplay(display, taskError),
 		// An OOM kill can look like a broken connection. If we requeue every
 		// connection error without counting it, the same task can run forever.
 		WasWorkflowError: !errors.Is(taskError, ErrTaskInterrupted),
