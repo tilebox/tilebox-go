@@ -344,9 +344,12 @@ func (t *HelloTask) Identifier() workflows.TaskIdentifier {
 ```
 
 Inside `Execute`, access the runner's shared authenticated Tilebox clients with `workflows.Datasets(ctx)`,
-`workflows.Storage(ctx)`, and `workflows.Jobs(ctx)`. Outside a `TaskRunner`, attach test or custom clients with
-`workflows.WithDatasets`, `workflows.WithStorage`, and `workflows.WithJobs` (otherwise RPC calls fail with
-`workflows.ErrNotInTaskContext`).
+`workflows.Storage(ctx)`, and `workflows.Jobs(ctx)`, inspect task metadata (`JobID`, `TaskID`, `WorkflowID`,
+`Cluster`, `RetryCount`) with `workflows.GetTaskInfo(ctx)`, and read or update the task's label with
+`workflows.TaskDisplay(ctx)` and `workflows.SetTaskDisplay(ctx, label)`. Outside a `TaskRunner`, attach test
+clients or metadata with `workflows.WithDatasets`, `workflows.WithStorage`, `workflows.WithJobs`, and
+`workflows.WithTaskInfo` (client RPC calls otherwise fail with `workflows.ErrNotInTaskContext`, while
+`GetTaskInfo`, `TaskDisplay`, and `SetTaskDisplay` return zero values or no-op).
 
 ### Submitting a Job
 

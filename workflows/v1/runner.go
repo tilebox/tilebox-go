@@ -264,12 +264,23 @@ func (t *TaskRunner) TaskIdentifiers() []*workflowsv1.TaskIdentifier {
 
 func (t *TaskRunner) ExecuteTask(ctx context.Context, task *workflowsv1.Task) (*workflowsv1.ExecuteTaskResponse, error) {
 	executionContext, err := t.executeTask(ctx, task)
+	display := task.GetDisplay()
+	hasDisplay := false
+	if executionContext != nil {
+		display = executionContext.getDisplay()
+		hasDisplay = true
+	}
 	if err != nil {
 		var progressUpdates []*workflowsv1.Progress
 		if executionContext != nil {
 			progressUpdates = executionContext.getProgressUpdates()
 		}
-		failure := &TaskExecutionError{Err: err, ProgressUpdates: progressUpdates}
+		failure := &TaskExecutionError{
+			Err:             err,
+			ProgressUpdates: progressUpdates,
+			display:         display,
+			hasDisplay:      hasDisplay,
+		}
 		if errors.Is(err, ErrTaskInterrupted) {
 			return nil, failure
 		}
@@ -278,7 +289,7 @@ func (t *TaskRunner) ExecuteTask(ctx context.Context, task *workflowsv1.Task) (*
 
 	computedTask := workflowsv1.ComputedTask_builder{
 		Id:              task.GetId(),
-		Display:         task.GetDisplay(),
+		Display:         display,
 		SubTasks:        executionContext.getSubTasks(),
 		ProgressUpdates: executionContext.getProgressUpdates(),
 	}.Build()
@@ -336,7 +347,6 @@ func (t *TaskRunner) executeTask(ctx context.Context, task *workflowsv1.Task) (*
 				// recover from panics during task executions, so we can still report the error to the server and continue
 				// with other tasks
 				log.ErrorContext(ctx, "task execution failed", slog.String("error", "panic"), slog.Int64("retry_attempt", task.GetRetryCount()))
-				taskExecutionContext = nil
 				err = fmt.Errorf("task panicked: %v", r)
 
 				// also instrument the panic as a failed task execution
@@ -349,6 +359,7 @@ func (t *TaskRunner) executeTask(ctx context.Context, task *workflowsv1.Task) (*
 		t.metrics.tasksExecutedMetric.Add(ctx, 1, taskMetricAttributes)
 
 		executionContext := t.withTaskExecutionContext(ctx, task)
+		taskExecutionContext = getTaskExecutionContext(executionContext)
 		executionContext = obslogger.ContextWithSlogAttributes(executionContext, slog.String("task_id", task.GetId().AsUUID().String()))
 		err = taskStruct.Execute(executionContext)
 
@@ -363,13 +374,13 @@ func (t *TaskRunner) executeTask(ctx context.Context, task *workflowsv1.Task) (*
 			t.metrics.taskExecutionDurationMetric.Record(ctx, executionTime.Seconds(), taskMetricAttributes, metric.WithAttributes(attribute.String("state", "failed")))
 
 			log.ErrorContext(executionContext, "task execution failed", slog.Any("error", err), slog.Int64("retry_attempt", task.GetRetryCount()))
-			return getTaskExecutionContext(executionContext), fmt.Errorf("failed to execute task: %w", err)
+			return taskExecutionContext, fmt.Errorf("failed to execute task: %w", err)
 		}
 
 		t.metrics.tasksComputedMetric.Add(ctx, 1, taskMetricAttributes)
 		t.metrics.taskExecutionDurationMetric.Record(ctx, executionTime.Seconds(), taskMetricAttributes, metric.WithAttributes(attribute.String("state", "computed")))
 
-		return getTaskExecutionContext(executionContext), nil
+		return taskExecutionContext, nil
 	})
 }
 
@@ -399,11 +410,31 @@ type taskExecutionContext struct {
 	CurrentTask *workflowsv1.Task
 	runner      *TaskRunner
 
+	displayMutex sync.RWMutex
+	display      string
+	displaySet   bool
+
 	subtasksMutex sync.Mutex
 	subtasks      []*futureTask
 
 	progressMutex      sync.Mutex
 	progressIndicators map[string]*taskProgressIndicator
+}
+
+func (e *taskExecutionContext) getDisplay() string {
+	e.displayMutex.RLock()
+	defer e.displayMutex.RUnlock()
+	if e.displaySet {
+		return e.display
+	}
+	return e.CurrentTask.GetDisplay()
+}
+
+func (e *taskExecutionContext) setDisplay(display string) {
+	e.displayMutex.Lock()
+	defer e.displayMutex.Unlock()
+	e.display = display
+	e.displaySet = true
 }
 
 // getProgressUpdates converts the internal progress indicators into the protobuf representation we need for
@@ -445,6 +476,9 @@ func (t *TaskRunner) withTaskExecutionContext(ctx context.Context, task *workflo
 }
 
 func getTaskExecutionContext(ctx context.Context) *taskExecutionContext {
+	if ctx == nil {
+		return nil
+	}
 	executionContext := ctx.Value(contextKeyTaskExecution)
 	if executionContext == nil {
 		return nil
@@ -464,22 +498,6 @@ func GetCurrentCluster(ctx context.Context) (string, error) {
 		return "", errors.New("cannot get current cluster without task execution context")
 	}
 	return executionContext.runner.cluster, nil
-}
-
-// SetTaskDisplay sets the display label shown for the current task in job views and task graphs.
-//
-// Parameters:
-//   - ctx: Task execution context passed to ExecutableTask.Execute.
-//   - display: New display label reported when the task finishes.
-//
-// Returns: An error if ctx is not a task execution context.
-func SetTaskDisplay(ctx context.Context, display string) error {
-	executionContext := getTaskExecutionContext(ctx)
-	if executionContext == nil {
-		return errors.New("cannot set task label name without task execution context")
-	}
-	executionContext.CurrentTask.SetDisplay(display)
-	return nil
 }
 
 // SubmitSubtask queues a child task to be submitted when the current task completes.
