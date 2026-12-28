@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"log/slog"
-	"os"
 
 	"github.com/tilebox/tilebox-go/client"
 	"github.com/tilebox/tilebox-go/workflows/v1"
@@ -22,7 +21,6 @@ func (t *HelloTask) Execute(ctx context.Context) error {
 func main() {
 	ctx := context.Background()
 	workflows.ConfigureConsoleLogging(slog.LevelInfo)
-	workflows.ConfigureTileboxTelemetry(ctx, "https://api.tilebox.com", os.Getenv("TILEBOX_API_KEY"))
 	client := workflows.NewClient(client.New())
 
 	job, err := client.Jobs.Submit(ctx, "hello-world",
@@ -44,6 +42,7 @@ func main() {
 		slog.ErrorContext(ctx, "failed to create task runner", slog.Any("error", err))
 		return
 	}
+	defer func() { _ = runner.Close() }()
 
 	if err := runner.RegisterTasks(&HelloTask{}); err != nil {
 		slog.ErrorContext(ctx, "failed to register tasks", slog.Any("error", err))

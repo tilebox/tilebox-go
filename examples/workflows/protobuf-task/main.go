@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"log/slog"
-	"os"
 
 	"github.com/tilebox/tilebox-go/client"
 	examplesv1 "github.com/tilebox/tilebox-go/protogen/examples/v1"
@@ -67,7 +66,6 @@ func (t *SpawnWorkflowTreeTask) Execute(ctx context.Context) error {
 func main() {
 	ctx := context.Background()
 	workflows.ConfigureConsoleLogging(slog.LevelInfo)
-	workflows.ConfigureTileboxTelemetry(ctx, "https://api.tilebox.com", os.Getenv("TILEBOX_API_KEY"))
 	client := workflows.NewClient(client.New())
 
 	job, err := client.Jobs.Submit(ctx, "spawn-workflow-tree",
@@ -91,6 +89,7 @@ func main() {
 		slog.ErrorContext(ctx, "failed to create task runner", slog.Any("error", err))
 		return
 	}
+	defer func() { _ = taskRunner.Close() }()
 
 	if err := taskRunner.RegisterTasks(
 		&SampleTask{},            // regular struct task

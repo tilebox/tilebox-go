@@ -27,7 +27,6 @@ import (
 	"github.com/tilebox/tilebox-go/query"
 	storage "github.com/tilebox/tilebox-go/storage/v1"
 	"github.com/tilebox/tilebox-go/workflows/v1/job"
-	"go.opentelemetry.io/otel/trace/noop"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -363,10 +362,10 @@ func TestTaskClients_FallbackOutsideTaskContext(t *testing.T) {
 func TestTaskClients_ZeroValueClientFallsBackSafely(t *testing.T) {
 	var typedNilJobs *jobClient
 	wfClient := &Client{
-		Jobs:        typedNilJobs,
-		taskService: mockTaskService{},
-		Clusters:    &clusterClient{service: &mockClusterService{}},
-		tracer:      noop.NewTracerProvider().Tracer(""),
+		Jobs:           typedNilJobs,
+		taskService:    mockTaskService{},
+		Clusters:       &clusterClient{service: &mockClusterService{}},
+		disableTracing: true,
 	}
 	taskRunner := newTaskClientTestRunner(t, wfClient)
 

@@ -207,7 +207,12 @@ func TestTaskRunner_DefaultLazyHostedCacheAndOptions(t *testing.T) {
 			},
 		}
 
-		taskRunner, err := newTaskRunnerWithClients(t.Context(), mockTaskService{}, clusterClient, taskClients{storage: storageClient.storageClient()}, tracer)
+		taskRunner, err := newTaskRunnerWithConfig(t.Context(), taskRunnerConfig{
+			service:       mockTaskService{},
+			clusterClient: clusterClient,
+			clients:       taskClients{storage: storageClient.storageClient()},
+			tracer:        tracer,
+		})
 		require.NoError(t, err)
 		defer func() { require.NoError(t, taskRunner.Close()) }()
 
@@ -283,9 +288,9 @@ func TestTaskRunner_DefaultLazyHostedCacheAndOptions(t *testing.T) {
 
 	t.Run("Client.NewTaskRunner with nil storageClient returns error instead of panicking on tbx cache", func(t *testing.T) {
 		wfClient := &Client{
-			taskService: mockTaskService{},
-			Clusters:    clusterClient,
-			tracer:      tracer,
+			taskService:    mockTaskService{},
+			Clusters:       clusterClient,
+			disableTracing: true,
 		}
 		taskRunner, err := wfClient.NewTaskRunner(t.Context())
 		require.NoError(t, err)

@@ -128,9 +128,11 @@ retries, redirects, and timeouts; `WithHTTPTransport` and `WithRetryPolicy` then
 `client.WithTransport` accepts a native `connect.Transport` and bypasses all HTTP setup, including URL, retry policy,
 and transport options. Authentication, metadata, and client interceptors still apply.
 
-Domain clients retain `WithDisableTracing`; `WithDisableLogging` has been removed. Constructors do not install
-telemetry exporters. To export to Tilebox, call `workflows.ConfigureTileboxTelemetry(ctx, apiURL, apiKey)` before
-constructing domain clients, which capture the global tracer provider. Console logging remains a separate choice.
+Domain clients retain `WithDisableTracing`; `WithDisableLogging` has been removed. `workflows.Client.NewTaskRunner`
+automatically enables Tilebox OTLP trace and log export using `client.New`'s resolved HTTP(S) URL and API key unless
+`runner.WithDisableTelemetry()` is passed (and respects `workflows.WithDisableTracing()`). Call
+`workflows.ConfigureTileboxTelemetry(ctx)` explicitly to customize the exported log level or export telemetry outside
+a `TaskRunner`. Console logging remains a separate choice.
 
 Manage subscriptions and send object notifications through the storage client:
 
@@ -361,7 +363,6 @@ package main
 import (
 	"context"
 	"log/slog"
-	"os"
 
 	"github.com/tilebox/tilebox-go/client"
 	"github.com/tilebox/tilebox-go/workflows/v1"
@@ -374,7 +375,8 @@ type HelloTask struct {
 func main() {
 	ctx := context.Background()
 	workflows.ConfigureConsoleLogging(slog.LevelInfo)
-	workflows.ConfigureTileboxTelemetry(ctx, "https://api.tilebox.com", os.Getenv("TILEBOX_API_KEY"))
+	shutdownTelemetry := workflows.ConfigureTileboxTelemetry(ctx)
+	defer shutdownTelemetry(ctx)
 	client := workflows.NewClient(client.New())
 
 	job, err := client.Jobs.Submit(ctx, "hello-world",
@@ -405,7 +407,6 @@ package main
 import (
 	"context"
 	"log/slog"
-	"os"
 
 	"github.com/tilebox/tilebox-go/client"
 	"github.com/tilebox/tilebox-go/workflows/v1"
@@ -424,7 +425,6 @@ func (t *HelloTask) Execute(ctx context.Context) error {
 func main() {
 	ctx := context.Background()
 	workflows.ConfigureConsoleLogging(slog.LevelInfo)
-	workflows.ConfigureTileboxTelemetry(ctx, "https://api.tilebox.com", os.Getenv("TILEBOX_API_KEY"))
 	client := workflows.NewClient(client.New())
 
 	runner, err := client.NewTaskRunner(ctx)
@@ -432,6 +432,7 @@ func main() {
 		slog.ErrorContext(ctx, "failed to create task runner", slog.Any("error", err))
 		return
 	}
+	defer func() { _ = runner.Close() }()
 
 	err = runner.RegisterTasks(&HelloTask{})
 	if err != nil {

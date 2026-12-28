@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"time"
@@ -67,9 +68,8 @@ func NewLoggingProviderWithProcessors(otelService *observability.Service, proces
 // tracingAndlevelFilterHandler is a slog.Handler that filters log messages based on the configured level
 // and adds tracing information to each log record.
 type tracingAndlevelFilterHandler struct {
-	level        slog.Level
-	next         slog.Handler
-	addSpanEvent bool
+	level slog.Level
+	next  slog.Handler
 }
 
 var _ slog.Handler = &tracingAndlevelFilterHandler{}
@@ -124,7 +124,7 @@ func (h *tracingAndlevelFilterHandler) Handle(ctx context.Context, record slog.R
 	}
 
 	span := oteltrace.SpanFromContext(ctx)
-	if h.addSpanEvent && span.IsRecording() {
+	if span.IsRecording() {
 		eventAttrs := make([]attribute.KeyValue, 0, record.NumAttrs())
 		eventAttrs = append(eventAttrs, attribute.String("body", record.Message))
 		eventAttrs = append(eventAttrs, attribute.String(slog.LevelKey, record.Level.String()))
@@ -146,23 +146,32 @@ func (h *tracingAndlevelFilterHandler) Handle(ctx context.Context, record slog.R
 
 // WithGroup creates a new handler with the given group name.
 func (h *tracingAndlevelFilterHandler) WithGroup(name string) slog.Handler {
-	return &tracingAndlevelFilterHandler{level: h.level, next: h.next.WithGroup(name), addSpanEvent: h.addSpanEvent}
+	return &tracingAndlevelFilterHandler{level: h.level, next: h.next.WithGroup(name)}
 }
 
 // WithAttrs creates a new handler with the given attributes.
 func (h *tracingAndlevelFilterHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
-	return &tracingAndlevelFilterHandler{level: h.level, next: h.next.WithAttrs(attrs), addSpanEvent: h.addSpanEvent}
+	return &tracingAndlevelFilterHandler{level: h.level, next: h.next.WithAttrs(attrs)}
 }
 
 func noShutdown(context.Context) {}
 
-// NewOtelHandler creates a new OpenTelemetry log handler.
-func NewOtelHandler(ctx context.Context, otelService *observability.Service, options ...Option) (slog.Handler, func(context.Context), error) {
+// NewOtelHandlerWithProvider creates a slog.Handler backed by loggerProvider that attaches context attributes
+// and active trace/span IDs to exported log records and records log events on active spans.
+func NewOtelHandlerWithProvider(loggerProvider *log.LoggerProvider, options ...Option) slog.Handler {
 	opts := &Options{}
 	for _, option := range options {
 		option(opts)
 	}
 
+	return &tracingAndlevelFilterHandler{
+		level: opts.Level,
+		next:  otelslog.NewHandler(otelLoggerName, otelslog.WithLoggerProvider(loggerProvider)),
+	}
+}
+
+// NewOtelHandler creates a new OpenTelemetry log handler.
+func NewOtelHandler(ctx context.Context, otelService *observability.Service, options ...Option) (slog.Handler, func(context.Context), error) {
 	processor, err := NewOtelLogProcessor(ctx, options...)
 	if err != nil {
 		return nil, noShutdown, err
@@ -170,11 +179,7 @@ func NewOtelHandler(ctx context.Context, otelService *observability.Service, opt
 
 	loggerProvider := NewLoggingProviderWithProcessors(otelService, processor)
 
-	return &tracingAndlevelFilterHandler{
-			level:        opts.Level,
-			next:         otelslog.NewHandler(otelLoggerName, otelslog.WithLoggerProvider(loggerProvider)),
-			addSpanEvent: true,
-		},
+	return NewOtelHandlerWithProvider(loggerProvider, options...),
 		func(ctx context.Context) {
 			_ = loggerProvider.Shutdown(ctx)
 		}, nil
@@ -215,17 +220,20 @@ func NewAxiomHandler(ctx context.Context, otelService *observability.Service, da
 	return NewOtelHandler(ctx, otelService, opts...)
 }
 
-// NewConsoleHandler creates a new console log handler.
+// NewConsoleHandler creates a console log handler that writes colored text logs to stdout.
+// Context-injected trace/task identifiers (task_id, trace_id, span_id) are omitted from console output
+// while still exported by OpenTelemetry log handlers.
 func NewConsoleHandler(options ...Option) slog.Handler {
+	return newConsoleHandlerWithWriter(os.Stdout, options...)
+}
+
+func newConsoleHandlerWithWriter(writer io.Writer, options ...Option) slog.Handler {
 	opts := &Options{}
 	for _, option := range options {
 		option(opts)
 	}
 
-	return &tracingAndlevelFilterHandler{
-		level: opts.Level,
-		next:  tint.NewTextHandler(os.Stdout, &tint.Options{Level: opts.Level}),
-	}
+	return tint.NewTextHandler(writer, &tint.Options{Level: opts.Level})
 }
 
 // New creates a slog.Logger that fans out every log record to all provided handlers.
