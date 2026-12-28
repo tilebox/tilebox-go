@@ -10,16 +10,12 @@ import (
 	"connectrpc.com/connect/v2"
 	datasets "github.com/tilebox/tilebox-go/datasets/v1"
 	storage "github.com/tilebox/tilebox-go/storage/v1"
+	"github.com/tilebox/tilebox-go/workflows/v1/cache"
 )
 
 type (
-	datasetsContextKey struct{}
-	storageContextKey  struct{}
-	jobsContextKey     struct{}
-
-	datasetsOverride struct{ client *datasets.Client }
-	storageOverride  struct{ client *storage.Client }
-	jobsOverride     struct{ client JobClient }
+	taskClientKey[T any]      struct{}
+	taskClientOverride[T any] struct{ client T }
 
 	taskClients struct {
 		datasets *datasets.Client
@@ -39,22 +35,13 @@ var ErrNotInTaskContext = errors.New("client is not available outside a task exe
 
 var (
 	missingDatasetsClient = sync.OnceValue(func() *datasets.Client {
-		return datasets.NewClient(
-			connect.NewClient(errTransport{err: fmt.Errorf("workflows.Datasets: %w", ErrNotInTaskContext)}),
-			datasets.WithDisableTracing(),
-		)
+		return datasets.NewClient(missingRPCClient("workflows.Datasets"), datasets.WithDisableTracing())
 	})
 	missingStorageClient = sync.OnceValue(func() *storage.Client {
-		return storage.NewClient(
-			connect.NewClient(errTransport{err: fmt.Errorf("workflows.Storage: %w", ErrNotInTaskContext)}),
-			storage.WithDisableTracing(),
-		)
+		return storage.NewClient(missingRPCClient("workflows.Storage"), storage.WithDisableTracing())
 	})
 	missingJobsClient = sync.OnceValue(func() JobClient {
-		return NewClient(
-			connect.NewClient(errTransport{err: fmt.Errorf("workflows.Jobs: %w", ErrNotInTaskContext)}),
-			WithDisableTracing(),
-		).Jobs
+		return NewClient(missingRPCClient("workflows.Jobs"), WithDisableTracing()).Jobs
 	})
 )
 
@@ -70,19 +57,7 @@ var (
 //
 // Returns: A non-nil *datasets.Client for querying, ingesting, and managing Tilebox Datasets.
 func Datasets(ctx context.Context) *datasets.Client {
-	if ctx == nil {
-		return missingDatasetsClient()
-	}
-	if override, ok := ctx.Value(datasetsContextKey{}).(datasetsOverride); ok {
-		if override.client != nil {
-			return override.client
-		}
-		return missingDatasetsClient()
-	}
-	if execCtx := getTaskExecutionContext(ctx); execCtx != nil && execCtx.runner != nil && execCtx.runner.clients.datasets != nil {
-		return execCtx.runner.clients.datasets
-	}
-	return missingDatasetsClient()
+	return resolveTaskClient(ctx, func(c *taskClients) *datasets.Client { return c.datasets }, missingDatasetsClient)
 }
 
 // Storage returns the runner's authenticated Tilebox Storage client (*storage.Client)
@@ -102,19 +77,7 @@ func Datasets(ctx context.Context) *datasets.Client {
 //
 // Returns: A non-nil *storage.Client for opening buckets, listing objects, and managing Tilebox Storage locations.
 func Storage(ctx context.Context) *storage.Client {
-	if ctx == nil {
-		return missingStorageClient()
-	}
-	if override, ok := ctx.Value(storageContextKey{}).(storageOverride); ok {
-		if override.client != nil {
-			return override.client
-		}
-		return missingStorageClient()
-	}
-	if execCtx := getTaskExecutionContext(ctx); execCtx != nil && execCtx.runner != nil && execCtx.runner.clients.storage != nil {
-		return execCtx.runner.clients.storage
-	}
-	return missingStorageClient()
+	return resolveTaskClient(ctx, func(c *taskClients) *storage.Client { return c.storage }, missingStorageClient)
 }
 
 // Jobs returns the runner's authenticated Tilebox Workflows Jobs client (JobClient)
@@ -130,19 +93,7 @@ func Storage(ctx context.Context) *storage.Client {
 //
 // Returns: A non-nil JobClient for submitting, inspecting, querying, and canceling Tilebox Workflows jobs.
 func Jobs(ctx context.Context) JobClient {
-	if ctx == nil {
-		return missingJobsClient()
-	}
-	if override, ok := ctx.Value(jobsContextKey{}).(jobsOverride); ok {
-		if override.client != nil {
-			return override.client
-		}
-		return missingJobsClient()
-	}
-	if execCtx := getTaskExecutionContext(ctx); execCtx != nil && execCtx.runner != nil && execCtx.runner.clients.jobs != nil {
-		return execCtx.runner.clients.jobs
-	}
-	return missingJobsClient()
+	return resolveTaskClient(ctx, func(c *taskClients) JobClient { return c.jobs }, missingJobsClient)
 }
 
 // WithDatasets returns a derived context carrying c so Datasets(ctx) resolves to it.
@@ -156,7 +107,7 @@ func Jobs(ctx context.Context) JobClient {
 //
 // Returns: A derived context carrying c.
 func WithDatasets(ctx context.Context, c *datasets.Client) context.Context {
-	return context.WithValue(ctx, datasetsContextKey{}, datasetsOverride{client: c})
+	return withTaskClient(ctx, c)
 }
 
 // WithStorage returns a derived context carrying c so Storage(ctx) resolves to it.
@@ -170,7 +121,7 @@ func WithDatasets(ctx context.Context, c *datasets.Client) context.Context {
 //
 // Returns: A derived context carrying c.
 func WithStorage(ctx context.Context, c *storage.Client) context.Context {
-	return context.WithValue(ctx, storageContextKey{}, storageOverride{client: c})
+	return withTaskClient(ctx, c)
 }
 
 // WithJobs returns a derived context carrying c so Jobs(ctx) resolves to it.
@@ -184,7 +135,46 @@ func WithStorage(ctx context.Context, c *storage.Client) context.Context {
 //
 // Returns: A derived context carrying c.
 func WithJobs(ctx context.Context, c JobClient) context.Context {
-	return context.WithValue(ctx, jobsContextKey{}, jobsOverride{client: normalizeJobClient(c)})
+	return withTaskClient(ctx, normalizeJobClient(c))
+}
+
+func (c taskClients) normalized() taskClients {
+	c.jobs = normalizeJobClient(c.jobs)
+	return c
+}
+
+func (c taskClients) bucketClient() cache.BucketClient {
+	if c.storage == nil {
+		return nil
+	}
+	return c.storage
+}
+
+func missingRPCClient(accessor string) *connect.Client {
+	return connect.NewClient(errTransport{err: fmt.Errorf("%s: %w", accessor, ErrNotInTaskContext)})
+}
+
+func withTaskClient[T any](ctx context.Context, c T) context.Context {
+	return context.WithValue(ctx, taskClientKey[T]{}, taskClientOverride[T]{client: c})
+}
+
+func resolveTaskClient[T comparable](ctx context.Context, fromRunner func(*taskClients) T, fallback func() T) T {
+	if ctx == nil {
+		return fallback()
+	}
+	var zero T
+	if override, ok := ctx.Value(taskClientKey[T]{}).(taskClientOverride[T]); ok {
+		if override.client != zero {
+			return override.client
+		}
+		return fallback()
+	}
+	if execCtx := getTaskExecutionContext(ctx); execCtx != nil && execCtx.runner != nil {
+		if c := fromRunner(&execCtx.runner.clients); c != zero {
+			return c
+		}
+	}
+	return fallback()
 }
 
 func normalizeJobClient(c JobClient) JobClient {
@@ -193,7 +183,7 @@ func normalizeJobClient(c JobClient) JobClient {
 	}
 	v := reflect.ValueOf(c)
 	switch v.Kind() { //nolint:exhaustive // Only nillable reflect kinds can hold a typed nil.
-	case reflect.Pointer, reflect.Interface, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan:
+	case reflect.Pointer, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan:
 		if v.IsNil() {
 			return nil
 		}

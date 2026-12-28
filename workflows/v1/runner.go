@@ -143,14 +143,9 @@ func newTaskRunnerWithClients(ctx context.Context, service TaskService, clusterC
 		option(opts)
 	}
 
-	clients.jobs = normalizeJobClient(clients.jobs)
+	clients = clients.normalized()
 
-	var bucketClient cache.BucketClient
-	if clients.storage != nil {
-		bucketClient = clients.storage
-	}
-
-	caches, err := resolveRunnerCaches(opts, bucketClient)
+	caches, err := resolveRunnerCaches(opts, clients.bucketClient())
 	if err != nil {
 		return nil, err
 	}
@@ -264,23 +259,8 @@ func (t *TaskRunner) TaskIdentifiers() []*workflowsv1.TaskIdentifier {
 
 func (t *TaskRunner) ExecuteTask(ctx context.Context, task *workflowsv1.Task) (*workflowsv1.ExecuteTaskResponse, error) {
 	executionContext, err := t.executeTask(ctx, task)
-	display := task.GetDisplay()
-	hasDisplay := false
-	if executionContext != nil {
-		display = executionContext.getDisplay()
-		hasDisplay = true
-	}
 	if err != nil {
-		var progressUpdates []*workflowsv1.Progress
-		if executionContext != nil {
-			progressUpdates = executionContext.getProgressUpdates()
-		}
-		failure := &TaskExecutionError{
-			Err:             err,
-			ProgressUpdates: progressUpdates,
-			display:         display,
-			hasDisplay:      hasDisplay,
-		}
+		failure := newTaskExecutionError(executionContext, err)
 		if errors.Is(err, ErrTaskInterrupted) {
 			return nil, failure
 		}
@@ -289,11 +269,20 @@ func (t *TaskRunner) ExecuteTask(ctx context.Context, task *workflowsv1.Task) (*
 
 	computedTask := workflowsv1.ComputedTask_builder{
 		Id:              task.GetId(),
-		Display:         display,
+		Display:         executionContext.getDisplay(),
 		SubTasks:        executionContext.getSubTasks(),
 		ProgressUpdates: executionContext.getProgressUpdates(),
 	}.Build()
 	return workflowsv1.ExecuteTaskResponse_builder{ComputedTask: computedTask}.Build(), nil
+}
+
+func newTaskExecutionError(executionContext *taskExecutionContext, err error) *TaskExecutionError {
+	failure := &TaskExecutionError{Err: err}
+	if executionContext != nil {
+		failure.display = new(executionContext.getDisplay())
+		failure.ProgressUpdates = executionContext.getProgressUpdates()
+	}
+	return failure
 }
 
 func (t *TaskRunner) executeTask(ctx context.Context, task *workflowsv1.Task) (*taskExecutionContext, error) {
@@ -410,9 +399,8 @@ type taskExecutionContext struct {
 	CurrentTask *workflowsv1.Task
 	runner      *TaskRunner
 
-	displayMutex sync.RWMutex
+	displayMutex sync.Mutex
 	display      string
-	displaySet   bool
 
 	subtasksMutex sync.Mutex
 	subtasks      []*futureTask
@@ -421,20 +409,30 @@ type taskExecutionContext struct {
 	progressIndicators map[string]*taskProgressIndicator
 }
 
-func (e *taskExecutionContext) getDisplay() string {
-	e.displayMutex.RLock()
-	defer e.displayMutex.RUnlock()
-	if e.displaySet {
-		return e.display
+func (e *taskExecutionContext) taskInfo() TaskInfo {
+	var cluster string
+	if e.runner != nil {
+		cluster = e.runner.cluster
 	}
-	return e.CurrentTask.GetDisplay()
+	return TaskInfo{
+		JobID:      e.CurrentTask.GetJob().GetId().AsUUID(),
+		TaskID:     e.CurrentTask.GetId().AsUUID(),
+		WorkflowID: e.CurrentTask.GetIdentifier().GetWorkflowId().AsUUID(),
+		Cluster:    cluster,
+		RetryCount: e.CurrentTask.GetRetryCount(),
+	}
+}
+
+func (e *taskExecutionContext) getDisplay() string {
+	e.displayMutex.Lock()
+	defer e.displayMutex.Unlock()
+	return e.display
 }
 
 func (e *taskExecutionContext) setDisplay(display string) {
 	e.displayMutex.Lock()
 	defer e.displayMutex.Unlock()
 	e.display = display
-	e.displaySet = true
 }
 
 // getProgressUpdates converts the internal progress indicators into the protobuf representation we need for
@@ -464,6 +462,7 @@ func (t *TaskRunner) withTaskExecutionContext(ctx context.Context, task *workflo
 	execCtx := context.WithValue(ctx, contextKeyTaskExecution, &taskExecutionContext{
 		CurrentTask:        task,
 		runner:             t,
+		display:            task.GetDisplay(),
 		subtasksMutex:      sync.Mutex{},
 		subtasks:           make([]*futureTask, 0),
 		progressIndicators: make(map[string]*taskProgressIndicator),

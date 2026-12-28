@@ -42,17 +42,7 @@ func GetTaskInfo(ctx context.Context) TaskInfo {
 	if execCtx == nil {
 		return TaskInfo{}
 	}
-	var cluster string
-	if execCtx.runner != nil {
-		cluster = execCtx.runner.cluster
-	}
-	return TaskInfo{
-		JobID:      execCtx.CurrentTask.GetJob().GetId().AsUUID(),
-		TaskID:     execCtx.CurrentTask.GetId().AsUUID(),
-		WorkflowID: execCtx.CurrentTask.GetIdentifier().GetWorkflowId().AsUUID(),
-		Cluster:    cluster,
-		RetryCount: execCtx.CurrentTask.GetRetryCount(),
-	}
+	return execCtx.taskInfo()
 }
 
 // WithTaskInfo returns a derived context carrying info so GetTaskInfo(ctx) resolves to it.

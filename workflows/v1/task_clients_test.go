@@ -2,6 +2,8 @@ package workflows
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -31,7 +33,7 @@ import (
 
 type taskClientHookKey struct{}
 
-type taskClientHook func(ctx context.Context, ds *datasets.Client, st *storage.Client, jb JobClient) error
+type taskClientHook func(ctx context.Context) error
 
 func withTaskClientHook(ctx context.Context, hook taskClientHook) context.Context {
 	return context.WithValue(ctx, taskClientHookKey{}, hook)
@@ -78,7 +80,6 @@ type taskClientStubServer struct {
 	workflowsv1connect.UnimplementedStorageLocationServiceHandler
 	workflowsv1connect.UnimplementedJobServiceHandler
 	workflowsv1connect.UnimplementedWorkflowsServiceHandler
-	workflowsv1connect.UnimplementedTaskServiceHandler
 
 	datasetID         uuid.UUID
 	storageLocationID uuid.UUID
@@ -93,27 +94,48 @@ type taskClientStubServer struct {
 	requestedDataset string
 }
 
+func newTaskClientTestServer(t *testing.T, apiKey string) (*taskClientStubServer, *connect.Client) {
+	t.Helper()
+	stub := &taskClientStubServer{
+		datasetID:         uuid.New(),
+		storageLocationID: uuid.New(),
+		s3Endpoint:        newFakeS3Server(t),
+		submittedJobID:    uuid.New(),
+	}
+	rpcServer := connect.NewServer()
+	datasetsv1connect.RegisterDatasetServiceHandler(rpcServer, stub)
+	workflowsv1connect.RegisterStorageLocationServiceHandler(rpcServer, stub)
+	workflowsv1connect.RegisterJobServiceHandler(rpcServer, stub)
+	workflowsv1connect.RegisterWorkflowsServiceHandler(rpcServer, stub)
+
+	rpcClient := client.New(
+		client.WithAPIKey(apiKey),
+		client.WithTransport(connectinprocess.New(rpcServer)),
+	)
+	return stub, rpcClient
+}
+
+func newTaskClientTestRunner(t *testing.T, wfClient *Client) *TaskRunner {
+	t.Helper()
+	taskRunner, err := wfClient.NewTaskRunner(t.Context())
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, taskRunner.Close()) })
+	require.NoError(t, taskRunner.RegisterTasks(&clientAccessTask{}))
+	return taskRunner
+}
+
 func (s *taskClientStubServer) GetCluster(_ context.Context, req *workflowsv1.GetClusterRequest) (*workflowsv1.Cluster, error) {
 	slug := req.GetClusterSlug()
 	if slug == "" {
 		slug = "default-cluster"
 	}
-	return workflowsv1.Cluster_builder{
-		Slug:        slug,
-		DisplayName: "Default",
-	}.Build(), nil
+	return workflowsv1.Cluster_builder{Slug: slug, DisplayName: "Default"}.Build(), nil
 }
 
 func (s *taskClientStubServer) GetDataset(ctx context.Context, req *datasetsv1.GetDatasetRequest) (*datasetsv1.Dataset, error) {
-	info, ok := connect.CallInfoForServerContext(ctx)
-	if !ok {
-		return nil, connect.NewError(connect.CodeInternal, "missing call info")
+	if err := s.recordAuth(ctx, &s.datasetAuths, func() { s.requestedDataset = req.GetSlug() }); err != nil {
+		return nil, err
 	}
-	s.mu.Lock()
-	s.datasetAuths = append(s.datasetAuths, info.RequestHeader().Get("Authorization"))
-	s.requestedDataset = req.GetSlug()
-	s.mu.Unlock()
-
 	return datasetsv1.Dataset_builder{
 		Id:   tileboxv1.NewUUID(s.datasetID),
 		Slug: req.GetSlug(),
@@ -122,14 +144,9 @@ func (s *taskClientStubServer) GetDataset(ctx context.Context, req *datasetsv1.G
 }
 
 func (s *taskClientStubServer) CreateStorageAccessSession(ctx context.Context, req *workflowsv1.CreateStorageAccessSessionRequest) (*workflowsv1.StorageAccessSession, error) {
-	info, ok := connect.CallInfoForServerContext(ctx)
-	if !ok {
-		return nil, connect.NewError(connect.CodeInternal, "missing call info")
+	if err := s.recordAuth(ctx, &s.storageAuths, nil); err != nil {
+		return nil, err
 	}
-	s.mu.Lock()
-	s.storageAuths = append(s.storageAuths, info.RequestHeader().Get("Authorization"))
-	s.mu.Unlock()
-
 	if req.GetSlug() != "results" {
 		return nil, connect.NewError(connect.CodeNotFound, "unknown storage location")
 	}
@@ -150,19 +167,27 @@ func (s *taskClientStubServer) CreateStorageAccessSession(ctx context.Context, r
 }
 
 func (s *taskClientStubServer) SubmitJob(ctx context.Context, req *workflowsv1.SubmitJobRequest) (*workflowsv1.Job, error) {
-	info, ok := connect.CallInfoForServerContext(ctx)
-	if !ok {
-		return nil, connect.NewError(connect.CodeInternal, "missing call info")
+	if err := s.recordAuth(ctx, &s.jobAuths, func() { s.submittedReq = req }); err != nil {
+		return nil, err
 	}
-	s.mu.Lock()
-	s.jobAuths = append(s.jobAuths, info.RequestHeader().Get("Authorization"))
-	s.submittedReq = req
-	s.mu.Unlock()
-
 	return workflowsv1.Job_builder{
 		Id:   tileboxv1.NewUUID(s.submittedJobID),
 		Name: req.GetJobName(),
 	}.Build(), nil
+}
+
+func (s *taskClientStubServer) recordAuth(ctx context.Context, dst *[]string, extra func()) error {
+	info, ok := connect.CallInfoForServerContext(ctx)
+	if !ok {
+		return connect.NewError(connect.CodeInternal, "missing call info")
+	}
+	s.mu.Lock()
+	*dst = append(*dst, info.RequestHeader().Get("Authorization"))
+	if extra != nil {
+		extra()
+	}
+	s.mu.Unlock()
+	return nil
 }
 
 type followUpTask struct {
@@ -177,41 +202,40 @@ type clientAccessTask struct {
 }
 
 func (t *clientAccessTask) Execute(ctx context.Context) error {
-	ds := Datasets(ctx)
-	st := Storage(ctx)
-	jb := Jobs(ctx)
 	if hook, ok := ctx.Value(taskClientHookKey{}).(taskClientHook); ok && hook != nil {
-		return hook(ctx, ds, st, jb)
+		return hook(ctx)
 	}
+	return exerciseTaskClients(ctx, t.DatasetSlug, t.ObjectKey, t.Payload, t.ChildJob)
+}
 
-	dataset, err := ds.Get(ctx, t.DatasetSlug)
+func exerciseTaskClients(ctx context.Context, datasetSlug, objectKey, payload, childJob string) error {
+	dataset, err := Datasets(ctx).Get(ctx, datasetSlug)
 	if err != nil {
 		return err
 	}
-	if dataset.Slug != t.DatasetSlug {
-		return assert.AnError
+	if dataset.Slug != datasetSlug {
+		return fmt.Errorf("unexpected dataset slug %q", dataset.Slug)
 	}
 
-	b, err := st.OpenURI(ctx, "tbx://results/scenes", storage.WithWriteAccess())
+	b, err := Storage(ctx).OpenURI(ctx, "tbx://results/scenes", storage.WithWriteAccess())
 	if err != nil {
 		return err
 	}
 	defer func() { _ = b.Close() }()
 
-	if err := b.WriteAll(ctx, t.ObjectKey, []byte(t.Payload), nil); err != nil {
+	if err := b.WriteAll(ctx, objectKey, []byte(payload), nil); err != nil {
 		return err
 	}
-	got, err := b.ReadAll(ctx, t.ObjectKey)
+	got, err := b.ReadAll(ctx, objectKey)
 	if err != nil {
 		return err
 	}
-	if string(got) != t.Payload {
-		return assert.AnError
+	if string(got) != payload {
+		return fmt.Errorf("unexpected object payload %q", string(got))
 	}
 
-	if t.ChildJob != "" {
-		_, err = jb.Submit(ctx, t.ChildJob, []Task{&followUpTask{Name: "follow-up"}})
-		if err != nil {
+	if childJob != "" {
+		if _, err := Jobs(ctx).Submit(ctx, childJob, []Task{&followUpTask{Name: "follow-up"}}); err != nil {
 			return err
 		}
 	}
@@ -219,68 +243,19 @@ func (t *clientAccessTask) Execute(ctx context.Context) error {
 }
 
 func TestTaskRunner_TaskClientsEndToEnd(t *testing.T) {
-	stub := &taskClientStubServer{
-		datasetID:         uuid.New(),
-		storageLocationID: uuid.New(),
-		s3Endpoint:        newFakeS3Server(t),
-		submittedJobID:    uuid.New(),
-	}
-
-	rpcServer := connect.NewServer()
-	datasetsv1connect.RegisterDatasetServiceHandler(rpcServer, stub)
-	workflowsv1connect.RegisterStorageLocationServiceHandler(rpcServer, stub)
-	workflowsv1connect.RegisterJobServiceHandler(rpcServer, stub)
-	workflowsv1connect.RegisterWorkflowsServiceHandler(rpcServer, stub)
-	workflowsv1connect.RegisterTaskServiceHandler(rpcServer, stub)
-
-	rpcClient := client.New(
-		client.WithAPIKey("task-runner-key"),
-		client.WithTransport(connectinprocess.New(rpcServer)),
-	)
+	stub, rpcClient := newTaskClientTestServer(t, "task-runner-key")
 	wfClient := NewClient(rpcClient, WithDisableTracing())
-
-	taskRunner, err := wfClient.NewTaskRunner(t.Context())
-	require.NoError(t, err)
-	defer func() { require.NoError(t, taskRunner.Close()) }()
-
-	require.NoError(t, taskRunner.RegisterTasks(&clientAccessTask{}))
+	taskRunner := newTaskClientTestRunner(t, wfClient)
 
 	var seenDatasets []*datasets.Client
 	var seenStorage []*storage.Client
 	var seenJobs []JobClient
 
-	execCtx := withTaskClientHook(t.Context(), func(ctx context.Context, ds *datasets.Client, st *storage.Client, jb JobClient) error {
-		seenDatasets = append(seenDatasets, ds)
-		seenStorage = append(seenStorage, st)
-		seenJobs = append(seenJobs, jb)
-
-		dataset, err := ds.Get(ctx, "open_data.copernicus.sentinel2_msi")
-		if err != nil {
-			return err
-		}
-		assert.Equal(t, stub.datasetID, dataset.ID)
-
-		b, err := st.OpenURI(ctx, "tbx://results/scenes", storage.WithWriteAccess())
-		if err != nil {
-			return err
-		}
-		defer func() { _ = b.Close() }()
-
-		if err := b.WriteAll(ctx, "tile.txt", []byte("ok"), nil); err != nil {
-			return err
-		}
-		got, err := b.ReadAll(ctx, "tile.txt")
-		if err != nil {
-			return err
-		}
-		assert.Equal(t, "ok", string(got))
-
-		submitted, err := jb.Submit(ctx, "child-job", []Task{&followUpTask{Name: "from-task"}})
-		if err != nil {
-			return err
-		}
-		assert.Equal(t, stub.submittedJobID, submitted.ID)
-		return nil
+	execCtx := withTaskClientHook(t.Context(), func(ctx context.Context) error {
+		seenDatasets = append(seenDatasets, Datasets(ctx))
+		seenStorage = append(seenStorage, Storage(ctx))
+		seenJobs = append(seenJobs, Jobs(ctx))
+		return exerciseTaskClients(ctx, "open_data.copernicus.sentinel2_msi", "tile.txt", "ok", "child-job")
 	})
 
 	jobID := uuid.Must(uuid.NewV7())
@@ -317,15 +292,13 @@ func TestTaskRunner_TaskClientsEndToEnd(t *testing.T) {
 }
 
 func TestTaskClients_FallbackOutsideTaskContext(t *testing.T) {
-	contexts := []struct {
+	for _, tc := range []struct {
 		name string
 		ctx  context.Context
 	}{
 		{name: "background context", ctx: context.Background()},
 		{name: "nil context", ctx: nil},
-	}
-
-	for _, tc := range contexts {
+	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ds := Datasets(tc.ctx)
 			st := Storage(tc.ctx)
@@ -341,23 +314,22 @@ func TestTaskClients_FallbackOutsideTaskContext(t *testing.T) {
 			assert.Same(t, jb, Jobs(tc.ctx))
 
 			callCtx := t.Context()
+			now := time.Now().UTC()
+			interval := query.NewTimeInterval(now.Add(-time.Hour), now)
 
-			// Datasets unary RPCs
+			// Datasets unary and paginated iterator RPCs
 			_, err := ds.Get(callCtx, "open_data.copernicus.sentinel2_msi")
 			require.ErrorIs(t, err, ErrNotInTaskContext)
 			_, err = ds.List(callCtx)
 			require.ErrorIs(t, err, ErrNotInTaskContext)
-
-			// Datasets paginated query iterator
 			var queryErr error
-			now := time.Now().UTC()
-			for _, err := range ds.Query(callCtx, uuid.New(), datasets.WithTemporalExtent(query.NewTimeInterval(now.Add(-time.Hour), now))) {
+			for _, err := range ds.Query(callCtx, uuid.New(), datasets.WithTemporalExtent(interval)) {
 				queryErr = err
 				break
 			}
 			require.ErrorIs(t, queryErr, ErrNotInTaskContext)
 
-			// Storage unary RPCs and bucket openers
+			// Storage unary, bucket opener, and subscription RPCs
 			_, err = st.Get(callCtx, "results")
 			require.ErrorIs(t, err, ErrNotInTaskContext)
 			_, err = st.List(callCtx)
@@ -379,7 +351,7 @@ func TestTaskClients_FallbackOutsideTaskContext(t *testing.T) {
 			_, err = jb.Get(callCtx, uuid.New())
 			require.ErrorIs(t, err, ErrNotInTaskContext)
 			var jobsQueryErr error
-			for _, err := range jb.Query(callCtx, job.WithTemporalExtent(query.NewTimeInterval(now.Add(-time.Hour), now))) {
+			for _, err := range jb.Query(callCtx, job.WithTemporalExtent(interval)) {
 				jobsQueryErr = err
 				break
 			}
@@ -389,25 +361,20 @@ func TestTaskClients_FallbackOutsideTaskContext(t *testing.T) {
 }
 
 func TestTaskClients_ZeroValueClientFallsBackSafely(t *testing.T) {
-	tracer := noop.NewTracerProvider().Tracer("")
 	var typedNilJobs *jobClient
 	wfClient := &Client{
 		Jobs:        typedNilJobs,
 		taskService: mockTaskService{},
 		Clusters:    &clusterClient{service: &mockClusterService{}},
-		tracer:      tracer,
+		tracer:      noop.NewTracerProvider().Tracer(""),
 	}
-	taskRunner, err := wfClient.NewTaskRunner(t.Context())
-	require.NoError(t, err)
-	defer func() { require.NoError(t, taskRunner.Close()) }()
-
-	require.NoError(t, taskRunner.RegisterTasks(&clientAccessTask{}))
+	taskRunner := newTaskClientTestRunner(t, wfClient)
 
 	var dsErr, stErr, jbErr error
-	execCtx := withTaskClientHook(t.Context(), func(ctx context.Context, ds *datasets.Client, st *storage.Client, jb JobClient) error {
-		_, dsErr = ds.List(ctx)
-		_, stErr = st.List(ctx)
-		_, jbErr = jb.Get(ctx, uuid.New())
+	execCtx := withTaskClientHook(t.Context(), func(ctx context.Context) error {
+		_, dsErr = Datasets(ctx).List(ctx)
+		_, stErr = Storage(ctx).List(ctx)
+		_, jbErr = Jobs(ctx).Get(ctx, uuid.New())
 		return nil
 	})
 
@@ -421,23 +388,7 @@ func TestTaskClients_ZeroValueClientFallsBackSafely(t *testing.T) {
 }
 
 func TestTaskClients_WithInjectorsAndOverrides(t *testing.T) {
-	stub := &taskClientStubServer{
-		datasetID:         uuid.New(),
-		storageLocationID: uuid.New(),
-		s3Endpoint:        newFakeS3Server(t),
-		submittedJobID:    uuid.New(),
-	}
-
-	rpcServer := connect.NewServer()
-	datasetsv1connect.RegisterDatasetServiceHandler(rpcServer, stub)
-	workflowsv1connect.RegisterStorageLocationServiceHandler(rpcServer, stub)
-	workflowsv1connect.RegisterJobServiceHandler(rpcServer, stub)
-	workflowsv1connect.RegisterWorkflowsServiceHandler(rpcServer, stub)
-
-	rpcClient := client.New(
-		client.WithAPIKey("override-key"),
-		client.WithTransport(connectinprocess.New(rpcServer)),
-	)
+	_, rpcClient := newTaskClientTestServer(t, "override-key")
 	overrideDatasets := datasets.NewClient(rpcClient, datasets.WithDisableTracing())
 	overrideStorage := storage.NewClient(rpcClient, storage.WithDisableTracing())
 	overrideWorkflows := NewClient(rpcClient, WithDisableTracing())
@@ -462,17 +413,12 @@ func TestTaskClients_WithInjectorsAndOverrides(t *testing.T) {
 
 	t.Run("override inside active TaskRunner takes precedence and nil clears runner client", func(t *testing.T) {
 		runnerClient := NewClient(rpcClient, WithDisableTracing())
-		taskRunner, err := runnerClient.NewTaskRunner(t.Context())
-		require.NoError(t, err)
-		defer func() { require.NoError(t, taskRunner.Close()) }()
+		taskRunner := newTaskClientTestRunner(t, runnerClient)
 
-		require.NoError(t, taskRunner.RegisterTasks(&clientAccessTask{}))
-
-		execCtx := withTaskClientHook(t.Context(), func(ctx context.Context, ds *datasets.Client, st *storage.Client, jb JobClient) error {
-			// Base runner clients
-			assert.Same(t, runnerClient.datasetsClient, ds)
-			assert.Same(t, runnerClient.storageClient, st)
-			assert.Same(t, runnerClient.Jobs, jb)
+		execCtx := withTaskClientHook(t.Context(), func(ctx context.Context) error {
+			assert.Same(t, runnerClient.datasetsClient, Datasets(ctx))
+			assert.Same(t, runnerClient.storageClient, Storage(ctx))
+			assert.Same(t, runnerClient.Jobs, Jobs(ctx))
 
 			// Partial override replaces only datasets, keeping runner storage and jobs
 			dsOverridden := WithDatasets(ctx, overrideDatasets)
@@ -512,67 +458,26 @@ func TestTaskClients_WithInjectorsAndOverrides(t *testing.T) {
 }
 
 func TestTaskClients_ConcurrentAccess(t *testing.T) {
-	stub := &taskClientStubServer{
-		datasetID:         uuid.New(),
-		storageLocationID: uuid.New(),
-		s3Endpoint:        newFakeS3Server(t),
-		submittedJobID:    uuid.New(),
-	}
-	rpcServer := connect.NewServer()
-	datasetsv1connect.RegisterDatasetServiceHandler(rpcServer, stub)
-	workflowsv1connect.RegisterStorageLocationServiceHandler(rpcServer, stub)
-	workflowsv1connect.RegisterJobServiceHandler(rpcServer, stub)
-	workflowsv1connect.RegisterWorkflowsServiceHandler(rpcServer, stub)
-
-	rpcClient := client.New(
-		client.WithAPIKey("concurrent-key"),
-		client.WithTransport(connectinprocess.New(rpcServer)),
-	)
+	_, rpcClient := newTaskClientTestServer(t, "concurrent-key")
 	wfClient := NewClient(rpcClient, WithDisableTracing())
-	taskRunner, err := wfClient.NewTaskRunner(t.Context())
-	require.NoError(t, err)
-	defer func() { require.NoError(t, taskRunner.Close()) }()
-
-	require.NoError(t, taskRunner.RegisterTasks(&clientAccessTask{}))
+	taskRunner := newTaskClientTestRunner(t, wfClient)
 
 	var calls atomic.Int32
-	execCtx := withTaskClientHook(t.Context(), func(ctx context.Context, _ *datasets.Client, _ *storage.Client, _ JobClient) error {
+	execCtx := withTaskClientHook(t.Context(), func(ctx context.Context) error {
 		var wg sync.WaitGroup
 		errCh := make(chan error, 8)
-		for range 8 {
+		for i := range 8 {
 			wg.Go(func() {
-				ds := Datasets(ctx)
-				st := Storage(ctx)
-				jb := Jobs(ctx)
-				assert.Same(t, wfClient.datasetsClient, ds)
-				assert.Same(t, wfClient.storageClient, st)
-				assert.Same(t, wfClient.Jobs, jb)
+				assert.Same(t, wfClient.datasetsClient, Datasets(ctx))
+				assert.Same(t, wfClient.storageClient, Storage(ctx))
+				assert.Same(t, wfClient.Jobs, Jobs(ctx))
 
-				if _, err := ds.Get(ctx, "open_data.copernicus.sentinel2_msi"); err != nil {
+				if err := exerciseTaskClients(ctx, "open_data.copernicus.sentinel2_msi", fmt.Sprintf("item-%d.txt", i), "concurrent", "concurrent-job"); err != nil {
 					errCh <- err
 					return
 				}
-				b, err := st.OpenURI(ctx, "tbx://results/concurrent", storage.WithWriteAccess())
-				if err != nil {
-					errCh <- err
-					return
-				}
-				writeErr := b.WriteAll(ctx, "item.txt", []byte("concurrent"), nil)
-				closeErr := b.Close()
-				if writeErr != nil {
-					errCh <- writeErr
-					return
-				}
-				if closeErr != nil {
-					errCh <- closeErr
-					return
-				}
-				if _, err := jb.Submit(ctx, "concurrent-job", []Task{&followUpTask{Name: "c"}}); err != nil {
-					errCh <- err
-					return
-				}
-				if _, err := Datasets(context.Background()).List(ctx); err == nil {
-					errCh <- assert.AnError
+				if _, err := Datasets(context.Background()).List(ctx); !errors.Is(err, ErrNotInTaskContext) {
+					errCh <- fmt.Errorf("expected ErrNotInTaskContext, got %w", err)
 					return
 				}
 				calls.Add(1)

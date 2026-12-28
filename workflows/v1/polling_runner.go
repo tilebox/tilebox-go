@@ -42,8 +42,7 @@ type TaskExecutionError struct {
 	Err             error
 	ProgressUpdates []*workflowsv1.Progress
 
-	display    string
-	hasDisplay bool
+	display *string
 }
 
 func (e *TaskExecutionError) Error() string {
@@ -375,8 +374,8 @@ func failedTaskFromError(task *workflowsv1.Task, taskError error) *workflowsv1.T
 	display := task.GetDisplay()
 	if executionError, ok := errors.AsType[*TaskExecutionError](taskError); ok {
 		progressUpdates = executionError.ProgressUpdates
-		if executionError.hasDisplay {
-			display = executionError.display
+		if executionError.display != nil {
+			display = *executionError.display
 		}
 	}
 	return workflowsv1.TaskFailedRequest_builder{

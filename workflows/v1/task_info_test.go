@@ -38,6 +38,16 @@ func (t *taskInfoTestTask) Execute(ctx context.Context) error {
 	return nil
 }
 
+func newTaskInfoTestRunner(t *testing.T, service TaskService) *TaskRunner {
+	t.Helper()
+	tracer := noop.NewTracerProvider().Tracer("")
+	runner, err := newTaskRunner(t.Context(), service, &clusterClient{service: &mockClusterService{}}, tracer)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, runner.Close()) })
+	require.NoError(t, runner.RegisterTasks(&taskInfoTestTask{}))
+	return runner
+}
+
 func makeDetailedWorkflowTask(t *testing.T, taskID, jobID, workflowID uuid.UUID, display *string, retryCount int64, task Task) *workflowsv1.Task {
 	t.Helper()
 	input, err := json.Marshal(task)
@@ -63,12 +73,7 @@ func makeDetailedWorkflowTask(t *testing.T, taskID, jobID, workflowID uuid.UUID,
 }
 
 func TestTaskRunner_GetTaskInfoAndDisplayEndToEnd(t *testing.T) {
-	tracer := noop.NewTracerProvider().Tracer("")
-	runner, err := newTaskRunner(t.Context(), mockTaskService{}, &clusterClient{service: &mockClusterService{}}, tracer)
-	require.NoError(t, err)
-	defer func() { require.NoError(t, runner.Close()) }()
-
-	require.NoError(t, runner.RegisterTasks(&taskInfoTestTask{}))
+	runner := newTaskInfoTestRunner(t, mockTaskService{})
 
 	t.Run("scoped task reads full TaskInfo and updates display without mutating input task", func(t *testing.T) {
 		taskID := uuid.New()
@@ -131,16 +136,13 @@ func TestTaskRunner_GetTaskInfoAndDisplayEndToEnd(t *testing.T) {
 	})
 
 	t.Run("failed task preserves updated display label", func(t *testing.T) {
-		taskID := uuid.New()
-		jobID := uuid.Must(uuid.NewV7())
 		initialDisplay := "taskInfoTestTask"
-
 		execCtx := withTaskInfoHook(t.Context(), func(ctx context.Context) error {
 			SetTaskDisplay(ctx, "Validate S2A_123")
 			return errors.New("boom")
 		})
 
-		rawTask := makeDetailedWorkflowTask(t, taskID, jobID, uuid.Nil, &initialDisplay, 1, &taskInfoTestTask{})
+		rawTask := makeDetailedWorkflowTask(t, uuid.New(), uuid.Must(uuid.NewV7()), uuid.Nil, &initialDisplay, 1, &taskInfoTestTask{})
 		resp, execErr := runner.ExecuteTask(execCtx, rawTask)
 		require.NoError(t, execErr)
 		require.NotNil(t, resp.GetFailedTask())
@@ -149,16 +151,13 @@ func TestTaskRunner_GetTaskInfoAndDisplayEndToEnd(t *testing.T) {
 	})
 
 	t.Run("panicking task preserves updated display label", func(t *testing.T) {
-		taskID := uuid.New()
-		jobID := uuid.Must(uuid.NewV7())
 		initialDisplay := "taskInfoTestTask"
-
 		execCtx := withTaskInfoHook(t.Context(), func(ctx context.Context) error {
 			SetTaskDisplay(ctx, "Before panic")
 			panic("unexpected crash")
 		})
 
-		rawTask := makeDetailedWorkflowTask(t, taskID, jobID, uuid.Nil, &initialDisplay, 0, &taskInfoTestTask{})
+		rawTask := makeDetailedWorkflowTask(t, uuid.New(), uuid.Must(uuid.NewV7()), uuid.Nil, &initialDisplay, 0, &taskInfoTestTask{})
 		resp, execErr := runner.ExecuteTask(execCtx, rawTask)
 		require.NoError(t, execErr)
 		require.NotNil(t, resp.GetFailedTask())
@@ -168,16 +167,13 @@ func TestTaskRunner_GetTaskInfoAndDisplayEndToEnd(t *testing.T) {
 	})
 
 	t.Run("interrupted task carries updated display label on TaskExecutionError", func(t *testing.T) {
-		taskID := uuid.New()
-		jobID := uuid.Must(uuid.NewV7())
 		initialDisplay := "taskInfoTestTask"
-
 		execCtx := withTaskInfoHook(t.Context(), func(ctx context.Context) error {
 			SetTaskDisplay(ctx, "Interrupted scene")
 			return ErrTaskInterrupted
 		})
 
-		rawTask := makeDetailedWorkflowTask(t, taskID, jobID, uuid.Nil, &initialDisplay, 0, &taskInfoTestTask{})
+		rawTask := makeDetailedWorkflowTask(t, uuid.New(), uuid.Must(uuid.NewV7()), uuid.Nil, &initialDisplay, 0, &taskInfoTestTask{})
 		resp, execErr := runner.ExecuteTask(execCtx, rawTask)
 		require.ErrorIs(t, execErr, ErrTaskInterrupted)
 		assert.Nil(t, resp)
@@ -236,12 +232,7 @@ func TestWithTaskInfo_InjectAndOverride(t *testing.T) {
 	})
 
 	t.Run("overrides active TaskRunner metadata and zero value clears it", func(t *testing.T) {
-		tracer := noop.NewTracerProvider().Tracer("")
-		runner, err := newTaskRunner(t.Context(), mockTaskService{}, &clusterClient{service: &mockClusterService{}}, tracer)
-		require.NoError(t, err)
-		defer func() { require.NoError(t, runner.Close()) }()
-		require.NoError(t, runner.RegisterTasks(&taskInfoTestTask{}))
-
+		runner := newTaskInfoTestRunner(t, mockTaskService{})
 		runnerJobID := uuid.New()
 		runnerTaskID := uuid.New()
 
@@ -279,12 +270,7 @@ func TestWithTaskInfo_InjectAndOverride(t *testing.T) {
 }
 
 func TestTaskInfoAndDisplay_ConcurrentAccess(t *testing.T) {
-	tracer := noop.NewTracerProvider().Tracer("")
-	runner, err := newTaskRunner(t.Context(), mockTaskService{}, &clusterClient{service: &mockClusterService{}}, tracer)
-	require.NoError(t, err)
-	defer func() { require.NoError(t, runner.Close()) }()
-	require.NoError(t, runner.RegisterTasks(&taskInfoTestTask{}))
-
+	runner := newTaskInfoTestRunner(t, mockTaskService{})
 	jobID := uuid.New()
 	taskID := uuid.New()
 	initial := "start"
@@ -315,12 +301,7 @@ func TestTaskInfoAndDisplay_ConcurrentAccess(t *testing.T) {
 }
 
 func TestSetTaskDisplay_ConcurrentWithInterruptActiveTask(t *testing.T) {
-	tracer := noop.NewTracerProvider().Tracer("")
-	runner, err := newTaskRunner(t.Context(), &requestErrorTaskService{}, &clusterClient{service: &mockClusterService{}}, tracer)
-	require.NoError(t, err)
-	defer func() { require.NoError(t, runner.Close()) }()
-	require.NoError(t, runner.RegisterTasks(&taskInfoTestTask{}))
-
+	runner := newTaskInfoTestRunner(t, &requestErrorTaskService{})
 	started := make(chan struct{})
 	release := make(chan struct{})
 	initial := "initial"
