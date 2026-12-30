@@ -29,7 +29,8 @@ func WithWriteAccess() BucketOption {
 }
 
 // OpenBucket opens a cloud storage location by slug as a Go Cloud *blob.Bucket.
-// The caller must close the returned bucket. Expiring credentials are refreshed automatically before expiry.
+// The caller must close the returned bucket. Expiring credentials refresh automatically before expiry,
+// and Client reuses cached sessions per location and permission across calls.
 // S3-compatible locations (including Tilebox-hosted buckets, AWS S3, Cloudflare R2, and Tigris) work out of the box.
 // For Google Cloud Storage or Azure Blob Storage locations, blank-import the corresponding driver package
 // (github.com/tilebox/tilebox-go/storage/v1/gcs or github.com/tilebox/tilebox-go/storage/v1/azure);
@@ -46,11 +47,11 @@ func WithWriteAccess() BucketOption {
 //
 // Returns: An open *blob.Bucket, or an error wrapping ErrDriverNotRegistered or *LocalLocationError.
 func (c *Client) OpenBucket(ctx context.Context, slug string, options ...BucketOption) (*blob.Bucket, error) {
-	return openBucket(ctx, c, slug, nil, options)
+	return openBucket(ctx, c, c.sessions, sessionSelector{slug: slug}, options)
 }
 
 // OpenBucketByID opens a cloud storage location by UUID as a Go Cloud *blob.Bucket, with the same driver,
-// permission, credential renewal, *LocalLocationError, and closing behavior as OpenBucket.
+// permission, session caching, credential renewal, *LocalLocationError, and closing behavior as OpenBucket.
 //
 // Parameters:
 //   - id: Storage location UUID (for example, from a storage event automation payload).
@@ -61,14 +62,14 @@ func (c *Client) OpenBucket(ctx context.Context, slug string, options ...BucketO
 //
 // Returns: An open *blob.Bucket, or an error wrapping ErrDriverNotRegistered or *LocalLocationError.
 func (c *Client) OpenBucketByID(ctx context.Context, id uuid.UUID, options ...BucketOption) (*blob.Bucket, error) {
-	return openBucket(ctx, c, "", &id, options)
+	return openBucket(ctx, c, c.sessions, sessionSelector{id: id, byID: true}, options)
 }
 
 // OpenURI opens a cloud storage location addressed by a "tbx://<slug>", "tbx://<slug>/",
 // or "tbx://<slug>/<prefix>" URI as a Go Cloud *blob.Bucket.
 // When the URI includes a prefix, the returned bucket is scoped to "<prefix>/" via blob.PrefixedBucket
 // so keys are relative to that prefix. Closing the returned bucket closes the underlying bucket.
-// Has the same driver, permission, credential renewal, and *LocalLocationError behavior as OpenBucket.
+// Has the same driver, permission, session caching, credential renewal, and *LocalLocationError behavior as OpenBucket.
 //
 // Parameters:
 //   - uri: Tilebox Storage URI naming a saved location and optional path prefix.
@@ -79,7 +80,7 @@ func (c *Client) OpenBucketByID(ctx context.Context, id uuid.UUID, options ...Bu
 //
 // Returns: An open *blob.Bucket, or an error wrapping ErrDriverNotRegistered or *LocalLocationError.
 func (c *Client) OpenURI(ctx context.Context, uri string, options ...BucketOption) (*blob.Bucket, error) {
-	return openURI(ctx, c, uri, options)
+	return openURI(ctx, c, c.sessions, uri, options)
 }
 
 type sessionClient interface {
@@ -87,12 +88,12 @@ type sessionClient interface {
 	CreateAccessSessionByID(context.Context, uuid.UUID, AccessPermission) (*AccessSession, error)
 }
 
-func openURI(ctx context.Context, client sessionClient, uri string, options []BucketOption) (*blob.Bucket, error) {
+func openURI(ctx context.Context, client sessionClient, store *clientSessionStore, uri string, options []BucketOption) (*blob.Bucket, error) {
 	slug, prefix, err := ParseTBXLocationURI(uri)
 	if err != nil {
 		return nil, err
 	}
-	b, err := openBucket(ctx, client, slug, nil, options)
+	b, err := openBucket(ctx, client, store, sessionSelector{slug: slug}, options)
 	if err != nil {
 		return nil, err
 	}
@@ -105,37 +106,40 @@ func openURI(ctx context.Context, client sessionClient, uri string, options []Bu
 	return blob.PrefixedBucket(b, prefix), nil
 }
 
-func openBucket(ctx context.Context, client sessionClient, slug string, id *uuid.UUID, options []BucketOption) (*blob.Bucket, error) {
+func openBucket(ctx context.Context, client sessionClient, store *clientSessionStore, sel sessionSelector, options []BucketOption) (*blob.Bucket, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	permission := AccessUnspecified
 	for _, option := range options {
 		if option != nil {
-			option(&permission)
+			option(&sel.perm)
 		}
 	}
+	cache, seed, err := store.open(ctx, client, sel)
+	if err != nil {
+		return nil, err
+	}
+	return driver.Open(ctx, cache.target.provider, seed, cache.get)
+}
+
+func createSessionCache(ctx context.Context, client sessionClient, sel sessionSelector) (*sessionCache, error) {
 	var seed *AccessSession
 	var err error
-	if id != nil {
-		seed, err = client.CreateAccessSessionByID(ctx, *id, permission)
+	if sel.byID {
+		seed, err = client.CreateAccessSessionByID(ctx, sel.id, sel.perm)
 	} else {
-		seed, err = client.CreateAccessSession(ctx, slug, permission)
+		seed, err = client.CreateAccessSession(ctx, sel.slug, sel.perm)
 	}
 	if err != nil {
 		return nil, err
 	}
-	if seed == nil || seed.StorageLocationID == uuid.Nil || (id != nil && *id != seed.StorageLocationID) {
+	if seed == nil || seed.StorageLocationID == uuid.Nil || (sel.byID && sel.id != seed.StorageLocationID) {
 		return nil, errors.New("missing or mismatched storage location ID")
 	}
 	locationID := seed.StorageLocationID
-	cache, err := newSessionCache(seed, func(ctx context.Context) (*AccessSession, error) {
-		return client.CreateAccessSessionByID(ctx, locationID, permission)
+	return newSessionCache(seed, func(ctx context.Context) (*AccessSession, error) {
+		return client.CreateAccessSessionByID(ctx, locationID, sel.perm)
 	})
-	if err != nil {
-		return nil, err
-	}
-	return driver.Open(ctx, cache.target.provider, cache.seed(), cache.get)
 }
 
 func toDriverCredentialMode(mode CredentialMode) driver.CredentialMode {

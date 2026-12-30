@@ -10,9 +10,12 @@ import (
 )
 
 // Client manages registered storage locations, their access settings, and subscriptions.
+// OpenBucket, OpenBucketByID, and OpenURI reuse cached access sessions per location and
+// permission for this client. Update and Delete evict cached sessions.
 type Client struct {
 	Subscriptions SubscriptionClient
 	service       *storageLocationService
+	sessions      *clientSessionStore
 }
 
 type clientConfig struct {
@@ -38,5 +41,9 @@ func NewClient(rpcClient *connect.Client, options ...ClientOption) *Client {
 		client: workflowsv1connect.NewStorageLocationServiceClient(rpcClient),
 		tracer: cfg.tracerProvider.Tracer("tilebox.com/observability"),
 	}
-	return &Client{service: service, Subscriptions: &subscriptionClient{service: service}}
+	return &Client{
+		service:       service,
+		Subscriptions: &subscriptionClient{service: service},
+		sessions:      newClientSessionStore(),
+	}
 }

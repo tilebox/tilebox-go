@@ -279,7 +279,7 @@ func TestTaskRunner_TaskClientsEndToEnd(t *testing.T) {
 	stub.mu.Lock()
 	defer stub.mu.Unlock()
 	assert.Equal(t, []string{"Bearer task-runner-key", "Bearer task-runner-key"}, stub.datasetAuths)
-	assert.Equal(t, []string{"Bearer task-runner-key", "Bearer task-runner-key"}, stub.storageAuths)
+	assert.Equal(t, []string{"Bearer task-runner-key"}, stub.storageAuths, "second task must reuse the cached storage access session")
 	assert.Equal(t, []string{"Bearer task-runner-key", "Bearer task-runner-key"}, stub.jobAuths)
 	assert.Equal(t, "open_data.copernicus.sentinel2_msi", stub.requestedDataset)
 	require.NotNil(t, stub.submittedReq)
