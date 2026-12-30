@@ -57,6 +57,15 @@ func Test_Options(t *testing.T) {
 			},
 		},
 		{
+			name: "with disable cluster environment",
+			options: []Option{
+				WithDisableClusterEnvironment(),
+			},
+			want: Options{
+				DisableClusterEnvironment: true,
+			},
+		},
+		{
 			name: "with cache uri",
 			options: []Option{
 				WithCache("tbx://workflow-cache/cache", cache.WithCodec(cache.DefaultCodec())),

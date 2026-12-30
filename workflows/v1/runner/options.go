@@ -18,10 +18,11 @@ type NamedCache struct {
 
 // Options contains the configuration for Tilebox Workflows Task Runner.
 type Options struct {
-	ClusterSlug      string
-	Logger           *slog.Logger
-	MeterProvider    metric.MeterProvider
-	DisableTelemetry bool
+	ClusterSlug               string
+	Logger                    *slog.Logger
+	MeterProvider             metric.MeterProvider
+	DisableTelemetry          bool
+	DisableClusterEnvironment bool
 
 	NamedCaches []NamedCache
 }
@@ -53,6 +54,13 @@ func WithDisableMetrics() Option {
 func WithDisableTelemetry() Option {
 	return func(cfg *Options) {
 		cfg.DisableTelemetry = true
+	}
+}
+
+// WithDisableClusterEnvironment skips loading and applying cluster environment variables and secrets during RunForever and RunAll.
+func WithDisableClusterEnvironment() Option {
+	return func(cfg *Options) {
+		cfg.DisableClusterEnvironment = true
 	}
 }
 

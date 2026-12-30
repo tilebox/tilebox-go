@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 	tileboxv1 "github.com/tilebox/tilebox-go/protogen/tilebox/v1"
 	workflowsv1 "github.com/tilebox/tilebox-go/protogen/workflows/v1"
+	"github.com/tilebox/tilebox-go/workflows/v1/runner"
 	"github.com/tilebox/tilebox-go/workflows/v1/subtask"
 	"go.opentelemetry.io/otel/trace/noop"
 	"google.golang.org/protobuf/proto"
@@ -34,6 +35,16 @@ func (m *mockClusterService) GetCluster(ctx context.Context, slug string) (*work
 		Slug:        "default-5GGzdzBZEA3oeD",
 		DisplayName: "Default",
 		Deletable:   false,
+	}.Build(), nil
+}
+
+func (m *mockClusterService) GetClusterRunnerEnvironment(ctx context.Context, slug string) (*workflowsv1.GetClusterRunnerEnvironmentResponse, error) {
+	cluster, err := m.GetCluster(ctx, slug)
+	if err != nil {
+		return nil, err
+	}
+	return workflowsv1.GetClusterRunnerEnvironmentResponse_builder{
+		Cluster: cluster,
 	}.Build(), nil
 }
 
@@ -812,38 +823,17 @@ func TestTrackProgress(t *testing.T) {
 				}
 
 				if progressUpdate.total > 0 {
-					err := tracker.Add(ctx, progressUpdate.total)
-					require.NoError(t, err, "failed to add to total progress")
+					tracker.Add(ctx, progressUpdate.total)
 				}
 
 				// we process all the done updates one by one, and we do all of that in parallel to test goroutine safety
 				var wg sync.WaitGroup
-				errorChannel := make(chan error, 100)
-				for i := range progressUpdate.done {
+				for range progressUpdate.done {
 					wg.Go(func() {
-						err := tracker.Done(ctx, 1)
-						if err != nil {
-							errorChannel <- fmt.Errorf("ProgressIndicator.Done() error for update %d: %w", i, err)
-						}
+						tracker.Done(ctx, 1)
 					})
 				}
 				wg.Wait()
-				errorChannel <- nil // marker for end of channel
-
-				errors := make([]error, 0)
-				for err := range errorChannel {
-					if err == nil { // end of channel marker received
-						break
-					}
-					errors = append(errors, err)
-				}
-				if len(errors) > 0 {
-					t.Errorf("received %d errors in parallel progress tracking", len(errors))
-					for _, err := range errors {
-						t.Error(err.Error())
-					}
-					return
-				}
 			}
 
 			progressIndicators := getTaskExecutionContext(ctx).getProgressUpdates()
@@ -860,6 +850,16 @@ func TestTrackProgress(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("no-op outside task execution context", func(t *testing.T) {
+		ctx := t.Context()
+		assert.NotPanics(t, func() {
+			DefaultProgress().Add(ctx, 5)
+			DefaultProgress().Done(ctx, 2)
+			Progress("tiles").Add(ctx, 3)
+			Progress("tiles").Done(ctx, 1)
+		})
+	})
 }
 
 type cacheKey string
@@ -924,16 +924,16 @@ func TestRunnerFibonacciWorkflow(t *testing.T) {
 	cache := make(map[string]int)
 	ctx = context.WithValue(ctx, fibonacciCacheCtxKey, cache)
 
-	runner, err := client.NewTaskRunner(ctx)
+	taskRunner, err := client.NewTaskRunner(ctx, runner.WithDisableClusterEnvironment())
 	require.NoError(t, err, "failed to create task runner")
 
-	err = runner.RegisterTasks(&FibonacciTask{}, &SumResultTask{})
+	err = taskRunner.RegisterTasks(&FibonacciTask{}, &SumResultTask{})
 	require.NoError(t, err, "failed to register task")
 
 	_, err = client.Jobs.Submit(ctx, "fibonacci", []Task{&FibonacciTask{N: 7}})
 	require.NoError(t, err, "failed to submit job")
 
-	require.NoError(t, runner.RunAll(ctx))
+	require.NoError(t, taskRunner.RunAll(ctx))
 
 	// make sure all results are computed
 	assert.Equal(t, 13, cache["fib_7"])
