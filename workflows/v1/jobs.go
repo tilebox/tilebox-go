@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"iter"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -18,7 +17,6 @@ import (
 	commonv1 "go.opentelemetry.io/proto/otlp/common/v1"
 	logsv1 "go.opentelemetry.io/proto/otlp/logs/v1"
 	tracev1 "go.opentelemetry.io/proto/otlp/trace/v1"
-	"google.golang.org/protobuf/proto"
 )
 
 // Job represents a Tilebox Workflows job.
@@ -400,6 +398,7 @@ type jobClient struct {
 	service          JobService
 	telemetryService TelemetryService
 	workflowService  WorkflowService
+	storageClient    storageLocationGetter
 }
 
 func (c jobClient) Submit(ctx context.Context, jobName string, tasks []Task, options ...job.SubmitOption) (*Job, error) {
@@ -408,34 +407,17 @@ func (c jobClient) Submit(ctx context.Context, jobName string, tasks []Task, opt
 		option(opts)
 	}
 
-	if opts.WorkflowID != nil && opts.WorkflowReference != nil {
-		return nil, errors.New("cannot specify both workflow ID and workflow reference")
+	if err := validateWorkflowScopeOptions(opts.WorkflowID, opts.WorkflowReference); err != nil {
+		return nil, err
 	}
-	if opts.WorkflowID != nil && *opts.WorkflowID == uuid.Nil {
-		return nil, errors.New("workflow ID must be nonzero")
-	}
-	if opts.WorkflowReference != nil && strings.TrimSpace(*opts.WorkflowReference) == "" {
-		return nil, errors.New("workflow reference is required")
-	}
-	jobRequest, err := validateJob(jobName, opts.ClusterSlug, opts.MaxRetries, tasks...)
+	jobRequest, err := validateJob(jobName, opts.ClusterSlug, opts.MaxRetries, storageLocationResolver(ctx, c.storageClient), tasks...)
 	if err != nil {
 		return nil, err
 	}
 
-	workflowID := opts.WorkflowID
-	if opts.WorkflowReference != nil {
-		if c.workflowService == nil {
-			return nil, errors.New("workflow service is required to resolve workflow reference")
-		}
-		resolved, err := c.workflowService.GetWorkflow(ctx, *opts.WorkflowReference)
-		if err != nil {
-			return nil, fmt.Errorf("failed to resolve workflow %q: %w", *opts.WorkflowReference, err)
-		}
-		id := resolved.GetId().AsUUID()
-		if id == uuid.Nil {
-			return nil, fmt.Errorf("workflow %q has no valid ID", *opts.WorkflowReference)
-		}
-		workflowID = &id
+	workflowID, err := resolveWorkflowScope(ctx, c.workflowService, opts.WorkflowID, opts.WorkflowReference)
+	if err != nil {
+		return nil, err
 	}
 	if workflowID != nil {
 		for _, identifier := range jobRequest.GetTasks().GetIdentifierLookup() {
@@ -895,39 +877,32 @@ func (c jobClient) queryLogsPage(ctx context.Context, jobID uuid.UUID, opts *job
 	}, nil
 }
 
-func validateJob(jobName string, clusterSlug string, maxRetries int64, tasks ...Task) (*workflowsv1.SubmitJobRequest, error) {
+func validateJob(jobName string, clusterSlug string, maxRetries int64, resolveLocation func(slug string) (uuid.UUID, error), tasks ...Task) (*workflowsv1.SubmitJobRequest, error) {
 	if len(tasks) == 0 {
 		return nil, errors.New("no tasks to submit")
 	}
 
-	submissions := make([]*futureTask, 0, len(tasks))
-
-	for _, task := range tasks {
-		var input []byte
-		var err error
-
-		identifier := identifierFromTask(task)
-		err = ValidateIdentifier(identifier)
+	// Pass 1: validate and marshal every task locally before issuing any storage location RPCs.
+	prepared := make([]preparedSubmission, len(tasks))
+	for i, task := range tasks {
+		p, err := prepareSubmittedTask(task)
 		if err != nil {
-			return nil, fmt.Errorf("task has invalid task identifier: %w", err)
+			return nil, err
 		}
+		prepared[i] = p
+	}
 
-		taskProto, isProtobuf := task.(proto.Message)
-		if isProtobuf {
-			input, err = proto.Marshal(taskProto)
-			if err != nil {
-				return nil, fmt.Errorf("failed to marshal protobuf task: %w", err)
-			}
-		} else {
-			input, err = json.Marshal(task)
-			if err != nil {
-				return nil, fmt.Errorf("failed to marshal task: %w", err)
-			}
+	// Pass 2: resolve any synthetic storage-event trigger URIs and build submissions.
+	submissions := make([]*futureTask, 0, len(tasks))
+	for _, p := range prepared {
+		input, err := p.finalize(resolveLocation)
+		if err != nil {
+			return nil, err
 		}
 
 		submissions = append(submissions, &futureTask{
 			clusterSlug: clusterSlug,
-			identifier:  identifier,
+			identifier:  p.identifier,
 			input:       input,
 			maxRetries:  maxRetries,
 		})

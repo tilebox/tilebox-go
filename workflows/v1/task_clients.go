@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"reflect"
 	"sync"
 
 	"connectrpc.com/connect/v2"
@@ -178,15 +177,8 @@ func resolveTaskClient[T comparable](ctx context.Context, fromRunner func(*taskC
 }
 
 func normalizeJobClient(c JobClient) JobClient {
-	if c == nil {
+	if isNilValue(c) {
 		return nil
-	}
-	v := reflect.ValueOf(c)
-	switch v.Kind() { //nolint:exhaustive // Only nillable reflect kinds can hold a typed nil.
-	case reflect.Pointer, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan:
-		if v.IsNil() {
-			return nil
-		}
 	}
 	return c
 }

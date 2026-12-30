@@ -47,6 +47,7 @@ func TestParseTBXURI(t *testing.T) {
 		{name: "userinfo", uri: "tbx://user@results/a.tif", wantErr: "userinfo"},
 		{name: "newline control char", uri: "tbx://results/a\nb.tif", wantErr: "control characters"},
 		{name: "encoded nul control char", uri: "tbx://results/a%00b.tif", wantErr: "control characters"},
+		{name: "invalid utf-8 percent encoding", uri: "tbx://results/%ff%fe.tif", wantErr: "valid UTF-8"},
 		{name: "invalid slug", uri: "tbx://bad_slug/a.tif", wantErr: "slug must be"},
 		{name: "too long path", uri: "tbx://results/" + strings.Repeat("a", 4097), wantErr: "exceeds 4096 bytes"},
 	} {
@@ -115,6 +116,7 @@ func TestFormatTBXURI(t *testing.T) {
 		{"parent segment", "results", "a/../b.tif"},
 		{"backslash", "results", `a\b.tif`},
 		{"control char", "results", "a\tb.tif"},
+		{"invalid utf8", "results", "dir/\xff\xfe.tif"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := FormatTBXURI(tc.slug, tc.path)

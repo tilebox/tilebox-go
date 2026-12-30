@@ -66,6 +66,15 @@ func Test_Options(t *testing.T) {
 			},
 		},
 		{
+			name: "with disable cache",
+			options: []Option{
+				WithDisableCache(),
+			},
+			want: Options{
+				DisableCache: true,
+			},
+		},
+		{
 			name: "with cache uri",
 			options: []Option{
 				WithCache("tbx://workflow-cache/cache", cache.WithCodec(cache.DefaultCodec())),

@@ -105,7 +105,8 @@ func WithRegistry(ctx context.Context, jobID uuid.UUID, registry *Registry) cont
 // Default returns the default job-scoped cache ("default") from a task execution context.
 //
 // Returns: The default *Cache view for the current job, or an error wrapping ErrNoCache if
-// only named caches without "default" are configured.
+// the default cache was disabled via runner.WithDisableCache or only named caches without
+// "default" are configured.
 func Default(ctx context.Context) (*Cache, error) {
 	return Named(ctx, DefaultName)
 }

@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 )
 
 // TBXScheme is the canonical URI scheme for Tilebox storage locations and objects.
@@ -14,6 +15,12 @@ const TBXScheme = "tbx://"
 const maxObjectPathBytes = 4096
 
 var locationSlugPattern = regexp.MustCompile(`^[A-Za-z0-9-]{1,100}$`)
+
+// ValidLocationSlug reports whether slug is a valid Tilebox storage location slug
+// (1 to 100 ASCII letters, digits, or hyphens).
+func ValidLocationSlug(slug string) bool {
+	return locationSlugPattern.MatchString(slug)
+}
 
 // HasTBXScheme reports whether s starts with the "tbx://" scheme (case-insensitive).
 // It only checks the prefix; pass the string to ParseTBXURI or ParseTBXLocationURI to validate it.
@@ -90,6 +97,9 @@ func parseTBXRaw(uri string, allowEmptyOrTrailingSlash bool) (string, string, er
 		if err != nil {
 			return "", "", fmt.Errorf("invalid tbx URI %q: invalid percent-encoding: %w", uri, err)
 		}
+		if !utf8.ValidString(decoded) {
+			return "", "", fmt.Errorf("invalid tbx URI %q: path must be valid UTF-8", uri)
+		}
 		if strings.ContainsAny(decoded, `/\`) {
 			return "", "", fmt.Errorf("invalid tbx URI %q: path segment must not contain path separators", uri)
 		}
@@ -115,6 +125,9 @@ func parseTBXRaw(uri string, allowEmptyOrTrailingSlash bool) (string, string, er
 func validateDecodedObjectPath(p string) error {
 	if p == "" {
 		return errors.New("path cannot be empty")
+	}
+	if !utf8.ValidString(p) {
+		return errors.New("path must be valid UTF-8")
 	}
 	if len(p) > maxObjectPathBytes {
 		return fmt.Errorf("path exceeds %d bytes", maxObjectPathBytes)
