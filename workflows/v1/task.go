@@ -286,7 +286,7 @@ func marshalTaskPayload(task Task) ([]byte, error) {
 	return input, nil
 }
 
-func unmarshalTaskPayload(taskStruct ExecutableTask, data []byte) error {
+func unmarshalTaskPayload(taskStruct Task, data []byte) error {
 	if protoMsg, isProtobuf := taskStruct.(proto.Message); isProtobuf {
 		if !protoMsg.ProtoReflect().IsValid() {
 			return errors.New("protobuf task has nil embedded proto message")
@@ -453,7 +453,7 @@ func (p preparedSubmission) finalize(resolveLocation func(slug string) (uuid.UUI
 	return envelope, nil
 }
 
-func unmarshalTaskInput(taskStruct ExecutableTask, embed automationEmbed, input []byte) error {
+func unmarshalTaskInput(taskStruct Task, embed automationEmbed, input []byte) error {
 	if embed.kind == automationKindNone {
 		return unmarshalTaskPayload(taskStruct, input)
 	}

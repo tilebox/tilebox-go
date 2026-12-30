@@ -7,32 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-30
+
 ### Added
 
+- `workflows/v1/workflowtest`: Add an in-process test runner (`NewTestRunner`, `TestRunner.RunTask`, `RunJob`, `RunJobWithRoots`, `Context`) with typed result helpers (`TasksOf`, `SubtasksOf`), context-scoped `slog` log capture (`LogEntry`), and in-memory fakes for storage (`NewStorage`), datasets (`NewDatasets`, `IngestedAs`), and jobs (`NewJobs`).
 - `workflows/v1/cache`: Add a job-scoped workflow cache API with typed key-value views (`cache.Default`, `cache.Named`, `cache.Get[T]`, `cache.Typed[T]`), `cache.Target` constructors (`URI`, `LocationID`, `LocalDir`, `Memory`, `Bucket`), raw Go Cloud bucket access (`OpenBucket`), custom `Codec` support, and a Python-compatible default codec (`[]byte`, JSON, and protobuf).
-- `workflows/v1` and `workflows/v1/runner`: Configure job caches on `TaskRunner` with `runner.WithCache`, `runner.WithNamedCache`, `runner.WithCustomCache`, and `runner.WithNamedCustomCache`, defaulting lazily to `"tbx://default/cache"`, and release runner-owned cache buckets with `TaskRunner.Close`.
+- `workflows/v1` and `workflows/v1/runner`: Configure job caches on `TaskRunner` with `runner.WithCache`, `runner.WithNamedCache`, `runner.WithCustomCache`, and `runner.WithNamedCustomCache`, defaulting lazily to `"tbx://default/cache"`, disable caches explicitly with `runner.WithDisableCache()`, and release runner-owned cache buckets with `TaskRunner.Close`.
 - `workflows/v1` and `workflows/v1/job`: Add `job.WithWorkflow(reference)` to resolve a workflow slug or namespace-qualified reference and scope submitted root tasks automatically (mutually exclusive with `job.WithWorkflowID`).
 - `workflows/v1`: Add task-context client accessors (`workflows.Datasets(ctx)`, `workflows.Storage(ctx)`, `workflows.Jobs(ctx)`) returning the runner's shared authenticated clients, along with `workflows.ErrNotInTaskContext` and context injectors (`workflows.WithDatasets`, `workflows.WithStorage`, `workflows.WithJobs`) for unit tests and overrides.
 - `workflows/v1`: Add `workflows.TaskInfo`, `workflows.GetTaskInfo(ctx)`, `workflows.WithTaskInfo(ctx, info)`, and `workflows.TaskDisplay(ctx)` to inspect current task metadata (`JobID`, `TaskID`, `WorkflowID`, `Cluster`, `RetryCount`) and display labels inside tasks.
 - `workflows/v1`, `workflows/v1/runner`, and `observability`: Enable automatic Tilebox OTLP trace and log export on `Client.NewTaskRunner` using `client.New`'s resolved HTTP(S) URL and API key (opt out with `runner.WithDisableTelemetry()`), flush pending telemetry in `TaskRunner.Close()`, add `workflows.Tracer(ctx)` and variadic `trace.SpanStartOption` parameters on `WithSpan`/`WithSpanResult`, attach `task_id` to root and child task spans, and export `logger.NewOtelHandlerWithProvider`.
 - `workflows/v1` and `workflows/v1/runner`: Add `(*ClusterRunnerEnvironment).Apply()` to apply cluster environment variables and restore the prior environment on exit (skipping protected `TILEBOX_*` bootstrap variables), and load cluster environment variables automatically during `TaskRunner.RunForever` and `TaskRunner.RunAll`. `NewTaskRunner` now calls `GetClusterRunnerEnvironment` by default; pass `runner.WithDisableClusterEnvironment()` to opt out.
-- `storage/v1`: Cache and reuse auto-renewing access sessions on `storage.Client` across `OpenBucket`, `OpenBucketByID`, and `OpenURI` calls per location and permission, with automatic eviction on `Update` and `Delete`.
-- `workflows/v1` and `workflows/v1/runner`: Add `runner.WithDisableCache()` to disable the default job-scoped cache on `TaskRunner` (mutually exclusive with cache options).
 - `workflows/v1` and `workflows/v1/automation`: Add typed automation task embeds (`automation.StorageEventTask`, `automation.CronTask`), high-level `Automations.CreateCron` / `Automations.CreateStorageEvent` with `automation.WithWorkflow` and `automation.StorageTrigger`, and one-off manual triggers (`automation.OnceCron`, `automation.OnceStorageEvent`) for `Jobs.Submit` with automatic `tbx://` storage location slug resolution.
-- `storage/v1`: Export `ValidLocationSlug` and reject invalid UTF-8 percent-encoded paths in `ParseTBXURI` / `ParseTBXLocationURI`.
-- `storage/v1`: Export `LocalLocationError` (with `Path`) when opening a local directory storage location via `OpenBucket`, `OpenBucketByID`, or `OpenURI`.
+- `storage/v1`: Cache and reuse auto-renewing access sessions on `storage.Client` across `OpenBucket`, `OpenBucketByID`, and `OpenURI` calls per location and permission, with automatic eviction on `Update` and `Delete`.
+- `storage/v1`: Export `ValidLocationSlug` and `LocalLocationError` (with `Path`), and reject invalid UTF-8 percent-encoded paths in `ParseTBXURI` / `ParseTBXLocationURI`.
 
 ### Changed
 
 - **Breaking:** `workflows/v1`: Drop the `error` return from `ProgressTracker.Add(ctx, n)` and `ProgressTracker.Done(ctx, n)`. Both now do nothing outside a task execution context.
-
 - **Breaking:** `workflows/v1`: Change `workflows.ConfigureTileboxTelemetry` to take functional options (`TelemetryOption`: `WithTelemetryURL`, `WithTelemetryAPIKey`, `WithTelemetryLogLevel`), defaulting to `TILEBOX_API_URL` (or `https://api.tilebox.com`), `TILEBOX_API_KEY`, and `slog.LevelInfo`.
 - **Breaking:** `workflows/v1`: Remove the duplicate `WithTaskSpan` and `WithTaskSpanResult` aliases in favor of `WithSpan` and `WithSpanResult`.
-- `observability/logger`: Omit noisy `task_id`, `trace_id`, and `span_id` fields from `NewConsoleHandler` stdout output while continuing to export them on OTLP logs and span events.
-
 - **Breaking:** `workflows/v1`: Change `workflows.SetTaskDisplay(ctx, display)` to return nothing (safe no-op outside a task execution context) and synchronize display reads/writes across concurrent goroutines within a task.
 - **Breaking:** `storage/v1`: Move Go Cloud bucket opening from the removed `storage/v1/bucket` package onto `*storage.Client` (`OpenBucket`, `OpenBucketByID`, `OpenURI`, `WithReadAccess`, `WithWriteAccess`, `ErrDriverNotRegistered`). S3-compatible locations (including Tilebox-hosted buckets, AWS S3, Cloudflare R2, and Tigris) are registered out of the box. Google Cloud Storage and Azure Blob Storage are now opt-in drivers registered via blank imports (`_ "github.com/tilebox/tilebox-go/storage/v1/gcs"` and `_ "github.com/tilebox/tilebox-go/storage/v1/azure"`), avoiding pulling the GCS and Azure SDKs into binaries that do not use them.
 - **Breaking:** `datasets/v1`: Flatten `*datasets.Client` by moving all dataset, collection, and datapoint methods directly onto `*datasets.Client` and removing the `Datasets`, `Collections`, and `Datapoints` subclient fields (`DatasetClient`, `CollectionClient`, `DatapointClient`). Replace `client.Datasets.*` with `client.*`, `client.Collections.{Create,Get,GetOrCreate,Delete,List}` with `client.{CreateCollection,GetCollection,GetOrCreateCollection,DeleteCollection,ListCollections}`, and `client.Datapoints.{GetInto,Query,QueryPage,QueryInto,Ingest,Delete,DeleteIDs}` with `client.{GetDatapointInto,Query,QueryPage,QueryInto,Ingest,DeleteDatapoints,DeleteDatapointIDs}`.
+- `observability/logger`: Omit noisy `task_id`, `trace_id`, and `span_id` fields from `NewConsoleHandler` stdout output while continuing to export them on OTLP logs and span events.
 
 ### Fixed
 
@@ -378,7 +377,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added support for Tilebox Observability, including logging and tracing helpers.
 - Added examples for using the library.
 
-[Unreleased]: https://github.com/tilebox/tilebox-go/compare/v0.22.0...HEAD
+[Unreleased]: https://github.com/tilebox/tilebox-go/compare/v0.23.0...HEAD
+[0.23.0]: https://github.com/tilebox/tilebox-go/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/tilebox/tilebox-go/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/tilebox/tilebox-go/compare/v0.20.1...v0.21.0
 [0.20.1]: https://github.com/tilebox/tilebox-go/compare/v0.20.0...v0.20.1

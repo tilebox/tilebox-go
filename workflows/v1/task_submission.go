@@ -2,6 +2,7 @@ package workflows
 
 import (
 	"encoding/binary"
+	"reflect"
 	"slices"
 
 	"github.com/cespare/xxhash/v2"
@@ -14,13 +15,14 @@ import (
 
 // futureTask represents a prepared task ready for submission.
 type futureTask struct {
-	clusterSlug  string
-	identifier   TaskIdentifier
-	workflowID   uuid.UUID
-	input        []byte
-	dependencies []uint32
-	maxRetries   int64
-	optional     bool
+	submittedType reflect.Type
+	clusterSlug   string
+	identifier    TaskIdentifier
+	workflowID    uuid.UUID
+	input         []byte
+	dependencies  []uint32
+	maxRetries    int64
+	optional      bool
 }
 
 type scopedTaskIdentifier struct {

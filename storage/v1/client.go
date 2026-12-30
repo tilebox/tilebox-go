@@ -3,11 +3,20 @@ package storage
 
 import (
 	"connectrpc.com/connect/v2"
+	"github.com/tilebox/tilebox-go/internal/storagebridge"
 	"github.com/tilebox/tilebox-go/protogen/workflows/v1/workflowsv1connect"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/trace"
 	"go.opentelemetry.io/otel/trace/noop"
 )
+
+func init() { //nolint:gochecknoinits // Registers internal workflowtest client bridge without exporting test plumbing.
+	storagebridge.NewClient = func(rpcClient *connect.Client, opener storagebridge.BucketOpener) any {
+		c := NewClient(rpcClient, WithDisableTracing())
+		c.bucketOpener = opener
+		return c
+	}
+}
 
 // Client manages registered storage locations, their access settings, and subscriptions.
 // OpenBucket, OpenBucketByID, and OpenURI reuse cached access sessions per location and
@@ -16,6 +25,7 @@ type Client struct {
 	Subscriptions SubscriptionClient
 	service       *storageLocationService
 	sessions      *clientSessionStore
+	bucketOpener  storagebridge.BucketOpener
 }
 
 type clientConfig struct {
