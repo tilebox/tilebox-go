@@ -705,13 +705,14 @@ func submitSubtask(ctx context.Context, task Task, resolveLocation func(slug str
 	newTaskIndex := uint32(len(executionContext.subtasks)) //nolint:gosec // we checked that we don't overflow
 
 	sub := &futureTask{
-		clusterSlug:  opts.ClusterSlug,
-		identifier:   prepared.identifier,
-		workflowID:   workflowID,
-		input:        subtaskInput,
-		dependencies: dependencies,
-		maxRetries:   opts.MaxRetries,
-		optional:     opts.Optional,
+		submittedType: reflect.TypeOf(unwrapTriggeredTask(task)),
+		clusterSlug:   opts.ClusterSlug,
+		identifier:    prepared.identifier,
+		workflowID:    workflowID,
+		input:         subtaskInput,
+		dependencies:  dependencies,
+		maxRetries:    opts.MaxRetries,
+		optional:      opts.Optional,
 	}
 
 	executionContext.subtasks = append(executionContext.subtasks, sub)

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/tilebox/tilebox-go/internal/storagebridge"
 	"github.com/tilebox/tilebox-go/storage/v1/internal/driver"
 	_ "github.com/tilebox/tilebox-go/storage/v1/internal/s3" // Register the built-in S3 driver (serves Tilebox-hosted, AWS S3, R2, Tigris, and S3-compatible locations).
 	"gocloud.dev/blob"
@@ -114,6 +115,14 @@ func openBucket(ctx context.Context, client sessionClient, store *clientSessionS
 		if option != nil {
 			option(&sel.perm)
 		}
+	}
+	if sc, ok := client.(*Client); ok && sc.bucketOpener != nil {
+		return sc.bucketOpener(ctx, storagebridge.BucketRequest{
+			Slug:       sel.slug,
+			ID:         sel.id,
+			ByID:       sel.byID,
+			Permission: int32(sel.perm),
+		})
 	}
 	cache, seed, err := store.open(ctx, client, sel)
 	if err != nil {
