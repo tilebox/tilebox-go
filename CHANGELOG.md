@@ -15,9 +15,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `workflows/v1`: Add task-context client accessors (`workflows.Datasets(ctx)`, `workflows.Storage(ctx)`, `workflows.Jobs(ctx)`) returning the runner's shared authenticated clients, along with `workflows.ErrNotInTaskContext` and context injectors (`workflows.WithDatasets`, `workflows.WithStorage`, `workflows.WithJobs`) for unit tests and overrides.
 - `workflows/v1`: Add `workflows.TaskInfo`, `workflows.GetTaskInfo(ctx)`, `workflows.WithTaskInfo(ctx, info)`, and `workflows.TaskDisplay(ctx)` to inspect current task metadata (`JobID`, `TaskID`, `WorkflowID`, `Cluster`, `RetryCount`) and display labels inside tasks.
 - `workflows/v1`, `workflows/v1/runner`, and `observability`: Enable automatic Tilebox OTLP trace and log export on `Client.NewTaskRunner` using `client.New`'s resolved HTTP(S) URL and API key (opt out with `runner.WithDisableTelemetry()`), flush pending telemetry in `TaskRunner.Close()`, add `workflows.Tracer(ctx)` and variadic `trace.SpanStartOption` parameters on `WithSpan`/`WithSpanResult`, attach `task_id` to root and child task spans, and export `logger.NewOtelHandlerWithProvider`.
+- `workflows/v1` and `workflows/v1/runner`: Add `(*ClusterRunnerEnvironment).Apply()` to apply cluster environment variables and restore the prior environment on exit (skipping protected `TILEBOX_*` bootstrap variables), and load cluster environment variables automatically during `TaskRunner.RunForever` and `TaskRunner.RunAll`. `NewTaskRunner` now calls `GetClusterRunnerEnvironment` by default; pass `runner.WithDisableClusterEnvironment()` to opt out.
+- `storage/v1`: Cache and reuse auto-renewing access sessions on `storage.Client` across `OpenBucket`, `OpenBucketByID`, and `OpenURI` calls per location and permission, with automatic eviction on `Update` and `Delete`.
 - `storage/v1`: Export `LocalLocationError` (with `Path`) when opening a local directory storage location via `OpenBucket`, `OpenBucketByID`, or `OpenURI`.
 
 ### Changed
+
+- **Breaking:** `workflows/v1`: Drop the `error` return from `ProgressTracker.Add(ctx, n)` and `ProgressTracker.Done(ctx, n)`. Both now do nothing outside a task execution context.
 
 - **Breaking:** `workflows/v1`: Change `workflows.ConfigureTileboxTelemetry` to take functional options (`TelemetryOption`: `WithTelemetryURL`, `WithTelemetryAPIKey`, `WithTelemetryLogLevel`), defaulting to `TILEBOX_API_URL` (or `https://api.tilebox.com`), `TILEBOX_API_KEY`, and `slog.LevelInfo`.
 - **Breaking:** `workflows/v1`: Remove the duplicate `WithTaskSpan` and `WithTaskSpanResult` aliases in favor of `WithSpan` and `WithSpanResult`.

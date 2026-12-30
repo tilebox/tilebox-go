@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -21,6 +23,8 @@ import (
 	"github.com/tilebox/tilebox-go/protogen/workflows/v1/workflowsv1connect"
 	"github.com/tilebox/tilebox-go/storage/v1/internal/driver"
 	"gocloud.dev/blob"
+	"google.golang.org/protobuf/types/known/emptypb"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 var bucketTestLocationID = uuid.MustParse("54719a35-c5fc-4860-9434-1962f098d387")
@@ -45,12 +49,12 @@ func TestLocalBucketDeclined(t *testing.T) {
 	c := &locationClient{issue: func(context.Context, any, AccessPermission) (*AccessSession, error) {
 		return &AccessSession{StorageLocationID: bucketTestLocationID, Local: &StorageLocalConnection{Path: "/example"}}, nil
 	}}
-	b, err := openBucket(t.Context(), c, "directory", nil, []BucketOption{WithWriteAccess()})
+	b, err := openBucket(t.Context(), c, nil, sessionSelector{slug: "directory"}, []BucketOption{WithWriteAccess()})
 	var localErr *LocalLocationError
 	require.ErrorAs(t, err, &localErr)
 	assert.Equal(t, "/example", localErr.Path)
 	require.Nil(t, b)
-	b, err = openBucket(t.Context(), c, "", &bucketTestLocationID, nil)
+	b, err = openBucket(t.Context(), c, nil, sessionSelector{id: bucketTestLocationID, byID: true}, nil)
 	require.ErrorContains(t, err, "os.OpenRoot")
 	require.Nil(t, b)
 }
@@ -82,7 +86,7 @@ func TestUnregisteredDriversReturnActionableError(t *testing.T) {
 			c := &locationClient{issue: func(context.Context, any, AccessPermission) (*AccessSession, error) {
 				return tc.session, nil
 			}}
-			b, err := openBucket(t.Context(), c, "loc", nil, nil)
+			b, err := openBucket(t.Context(), c, nil, sessionSelector{slug: "loc"}, nil)
 			require.ErrorIs(t, err, ErrDriverNotRegistered)
 			require.ErrorContains(t, err, tc.wantImport)
 			assert.Nil(t, b)
@@ -173,7 +177,7 @@ func TestAWSRequesterPays(t *testing.T) {
 				}
 				return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: http.NoBody, Request: req}, nil
 			})
-			b, err := openBucket(t.Context(), c, "images", nil, nil)
+			b, err := openBucket(t.Context(), c, nil, sessionSelector{slug: "images"}, nil)
 			if tc.mode == CredentialAnonymous && tc.enabled {
 				require.ErrorContains(t, err, "authenticated access")
 				require.Equal(t, 1, calls)
@@ -228,7 +232,7 @@ func TestAWSRejectsInvalidSession(t *testing.T) {
 				change(s)
 				return s, nil
 			}}
-			_, err := openBucket(t.Context(), c, "images", nil, nil)
+			_, err := openBucket(t.Context(), c, nil, sessionSelector{slug: "images"}, nil)
 			require.Error(t, err)
 		})
 	}
@@ -265,7 +269,7 @@ func TestHostedBucketTokenlessExpiringS3Session(t *testing.T) {
 		}, nil
 	}}
 
-	b, err := openBucket(t.Context(), c, "default", nil, nil)
+	b, err := openBucket(t.Context(), c, nil, sessionSelector{slug: "default"}, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { assert.NoError(t, b.Close()) })
 
@@ -318,9 +322,9 @@ func TestManagedBucketRefresh(t *testing.T) {
 			var b *blob.Bucket
 			var err error
 			if tc.byID {
-				b, err = openBucket(openCtx, c, "", &bucketTestLocationID, tc.options)
+				b, err = openBucket(openCtx, c, nil, sessionSelector{id: bucketTestLocationID, byID: true}, tc.options)
 			} else {
-				b, err = openBucket(openCtx, c, "original", nil, tc.options)
+				b, err = openBucket(openCtx, c, nil, sessionSelector{slug: "original"}, tc.options)
 			}
 			cancel()
 			require.NoError(t, err)
@@ -340,10 +344,10 @@ func TestOpenRequiresLocationID(t *testing.T) {
 	s := s3Grant("https://storage.example", "seed", time.Hour)
 	c := &locationClient{issue: func(context.Context, any, AccessPermission) (*AccessSession, error) { return s, nil }}
 	otherID := uuid.New()
-	_, err := openBucket(t.Context(), c, "", &otherID, nil)
+	_, err := openBucket(t.Context(), c, nil, sessionSelector{id: otherID, byID: true}, nil)
 	require.Error(t, err)
 	s.StorageLocationID = uuid.Nil
-	_, err = openBucket(t.Context(), c, "images", nil, nil)
+	_, err = openBucket(t.Context(), c, nil, sessionSelector{slug: "images"}, nil)
 	require.Error(t, err)
 }
 
@@ -530,7 +534,7 @@ func TestStaticGCSSession(t *testing.T) {
 		calls.Add(1)
 		return grant, nil
 	}}
-	b, err := openBucket(t.Context(), c, "images", nil, nil)
+	b, err := openBucket(t.Context(), c, nil, sessionSelector{slug: "images"}, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { assert.NoError(t, b.Close()) })
 	for range 2 {
@@ -620,7 +624,7 @@ func TestOpenURI(t *testing.T) {
 			return nil, errors.New("should not be called")
 		}}
 		for _, bad := range []string{"results", "tbx://bad_slug", "tbx://results/a?b=1", "tbx://results/../escape"} {
-			b, err := openURI(t.Context(), c, bad, nil)
+			b, err := openURI(t.Context(), c, nil, bad, nil)
 			require.Error(t, err, "expected error for %q", bad)
 			assert.Nil(t, b)
 		}
@@ -654,7 +658,7 @@ func TestOpenURI(t *testing.T) {
 				return s3Grant(s3Server.URL, "AKIA", time.Hour), nil
 			}}
 
-			b, err := openURI(t.Context(), c, tc.uri, []BucketOption{WithReadAccess()})
+			b, err := openURI(t.Context(), c, nil, tc.uri, []BucketOption{WithReadAccess()})
 			require.NoError(t, err)
 			t.Cleanup(func() { assert.NoError(t, b.Close()) })
 
@@ -670,9 +674,11 @@ type bucketTestHandler struct {
 	workflowsv1connect.UnimplementedStorageLocationServiceHandler
 
 	endpoint string
+	calls    atomic.Int32
 }
 
-func (h *bucketTestHandler) CreateStorageAccessSession(_ context.Context, req *workflowsv1.CreateStorageAccessSessionRequest) (*workflowsv1.StorageAccessSession, error) {
+func (h *bucketTestHandler) CreateStorageAccessSession(_ context.Context, _ *workflowsv1.CreateStorageAccessSessionRequest) (*workflowsv1.StorageAccessSession, error) {
+	h.calls.Add(1)
 	return workflowsv1.StorageAccessSession_builder{
 		StorageLocationId: tileboxv1.NewUUID(bucketTestLocationID),
 		S3: workflowsv1.StorageS3Connection_builder{
@@ -694,14 +700,15 @@ func TestClientOpenBucketMethods(t *testing.T) {
 	t.Cleanup(s3Server.Close)
 
 	rpcServer := connect.NewServer()
-	workflowsv1connect.RegisterStorageLocationServiceHandler(rpcServer, &bucketTestHandler{endpoint: s3Server.URL})
+	handler := &bucketTestHandler{endpoint: s3Server.URL}
+	workflowsv1connect.RegisterStorageLocationServiceHandler(rpcServer, handler)
 	c := NewClient(client.New(client.WithTransport(connectinprocess.New(rpcServer))), WithDisableTracing())
 
 	b1, err := c.OpenBucket(t.Context(), "results", nil, WithReadAccess())
 	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, b1.Close()) })
 	_, err = b1.ReadAll(t.Context(), "a.tif")
 	require.NoError(t, err)
+	require.NoError(t, b1.Close(), "closing one bucket must not break cached session reuse")
 
 	b2, err := c.OpenBucketByID(t.Context(), bucketTestLocationID, WithReadAccess())
 	require.NoError(t, err)
@@ -715,5 +722,489 @@ func TestClientOpenBucketMethods(t *testing.T) {
 	_, err = b3.ReadAll(t.Context(), "c.tif")
 	require.NoError(t, err)
 
+	assert.Equal(t, int32(1), handler.calls.Load(), "slug, ID, and URI opens with same permission must reuse one session")
 	assert.Equal(t, []string{"/images/a.tif", "/images/b.tif", "/images/runs/2026/c.tif"}, paths)
+}
+
+type cachingTestHandler struct {
+	workflowsv1connect.UnimplementedStorageLocationServiceHandler
+
+	createSession func(context.Context, *workflowsv1.CreateStorageAccessSessionRequest) (*workflowsv1.StorageAccessSession, error)
+	getLocation   func(context.Context, *workflowsv1.GetStorageLocationRequest) (*workflowsv1.StorageLocation, error)
+	updateLoc     func(context.Context, *workflowsv1.UpdateStorageLocationRequest) (*workflowsv1.StorageLocation, error)
+	deleteLoc     func(context.Context, *workflowsv1.DeleteStorageLocationRequest) (*emptypb.Empty, error)
+}
+
+func (h *cachingTestHandler) CreateStorageAccessSession(ctx context.Context, req *workflowsv1.CreateStorageAccessSessionRequest) (*workflowsv1.StorageAccessSession, error) {
+	return h.createSession(ctx, req)
+}
+
+func (h *cachingTestHandler) GetStorageLocation(ctx context.Context, req *workflowsv1.GetStorageLocationRequest) (*workflowsv1.StorageLocation, error) {
+	return h.getLocation(ctx, req)
+}
+
+func (h *cachingTestHandler) UpdateStorageLocation(ctx context.Context, req *workflowsv1.UpdateStorageLocationRequest) (*workflowsv1.StorageLocation, error) {
+	return h.updateLoc(ctx, req)
+}
+
+func (h *cachingTestHandler) DeleteStorageLocation(ctx context.Context, req *workflowsv1.DeleteStorageLocationRequest) (*emptypb.Empty, error) {
+	return h.deleteLoc(ctx, req)
+}
+
+func TestClientSessionCaching(t *testing.T) {
+	newClient := func(handler workflowsv1connect.StorageLocationServiceHandler) *Client {
+		rpcServer := connect.NewServer()
+		workflowsv1connect.RegisterStorageLocationServiceHandler(rpcServer, handler)
+		return NewClient(client.New(client.WithTransport(connectinprocess.New(rpcServer))), WithDisableTracing())
+	}
+	newS3Spy := func(t *testing.T) (string, func() []string) {
+		t.Helper()
+		var seen []string
+		var mu sync.Mutex
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			mu.Lock()
+			seen = append(seen, r.Header.Get("Authorization")+":"+r.URL.Path)
+			mu.Unlock()
+			_, _ = w.Write([]byte("ok"))
+		}))
+		t.Cleanup(srv.Close)
+		return srv.URL, func() []string {
+			mu.Lock()
+			defer mu.Unlock()
+			return append([]string(nil), seen...)
+		}
+	}
+	makeLocation := func(id uuid.UUID, slug, name string) *workflowsv1.StorageLocation {
+		return workflowsv1.StorageLocation_builder{
+			Id:   tileboxv1.NewUUID(id),
+			Slug: slug,
+			Name: name,
+		}.Build()
+	}
+	makeS3Session := func(id uuid.UUID, endpoint, bucket, accessKey string, expiresAt *time.Time) *workflowsv1.StorageAccessSession {
+		builder := workflowsv1.StorageAccessSession_builder{
+			StorageLocationId: tileboxv1.NewUUID(id),
+			S3: workflowsv1.StorageS3Connection_builder{
+				CredentialMode:  workflowsv1.StorageCredentialMode_STORAGE_CREDENTIAL_MODE_TILEBOX_MANAGED,
+				Endpoint:        endpoint,
+				Bucket:          bucket,
+				Region:          "us-east-1",
+				ForcePathStyle:  true,
+				AccessKeyId:     accessKey,
+				SecretAccessKey: "secret-" + accessKey,
+				SessionToken:    "token-" + accessKey,
+			}.Build(),
+		}
+		if expiresAt != nil {
+			builder.ExpiresAt = timestamppb.New(*expiresAt)
+		}
+		return builder.Build()
+	}
+	openClose := func(t *testing.T, open func() (*blob.Bucket, error)) {
+		t.Helper()
+		b, err := open()
+		require.NoError(t, err)
+		require.NoError(t, b.Close())
+	}
+	openReadClose := func(t *testing.T, open func() (*blob.Bucket, error), key string) {
+		t.Helper()
+		b, err := open()
+		require.NoError(t, err)
+		_, err = b.ReadAll(t.Context(), key)
+		require.NoError(t, err)
+		require.NoError(t, b.Close())
+	}
+
+	t.Run("isolates permissions and aliases ID to slug after Get", func(t *testing.T) {
+		endpoint, getSeen := newS3Spy(t)
+		var calls atomic.Int32
+		c := newClient(&cachingTestHandler{
+			createSession: func(_ context.Context, req *workflowsv1.CreateStorageAccessSessionRequest) (*workflowsv1.StorageAccessSession, error) {
+				n := calls.Add(1)
+				exp := time.Now().Add(time.Hour)
+				return makeS3Session(bucketTestLocationID, endpoint, "images", req.GetAccess().String()+"-"+string('0'+n), &exp), nil
+			},
+			getLocation: func(_ context.Context, _ *workflowsv1.GetStorageLocationRequest) (*workflowsv1.StorageLocation, error) {
+				return makeLocation(bucketTestLocationID, "results", "Results"), nil
+			},
+		})
+
+		// Open by ID with read access, learn slug via Get, then open by slug with read access -> 1 RPC.
+		openReadClose(t, func() (*blob.Bucket, error) {
+			return c.OpenBucketByID(t.Context(), bucketTestLocationID, WithReadAccess())
+		}, "read-id.tif")
+		_, err := c.Get(t.Context(), "results")
+		require.NoError(t, err)
+		openReadClose(t, func() (*blob.Bucket, error) { return c.OpenBucket(t.Context(), "results", WithReadAccess()) }, "read-slug.tif")
+		assert.Equal(t, int32(1), calls.Load())
+
+		// Write access and default permission must each mint their own session.
+		openReadClose(t, func() (*blob.Bucket, error) { return c.OpenBucket(t.Context(), "results", WithWriteAccess()) }, "write.tif")
+		openReadClose(t, func() (*blob.Bucket, error) { return c.OpenBucket(t.Context(), "results") }, "default.tif")
+		assert.Equal(t, int32(3), calls.Load())
+
+		// Repeat calls for all three permissions hit cache with zero RPCs.
+		for _, opt := range [][]BucketOption{{WithReadAccess()}, {WithWriteAccess()}, nil} {
+			openClose(t, func() (*blob.Bucket, error) { return c.OpenBucket(t.Context(), "results", opt...) })
+		}
+		assert.Equal(t, int32(3), calls.Load())
+
+		seen := getSeen()
+		require.Len(t, seen, 4)
+		assert.Contains(t, seen[0], "Credential=STORAGE_ACCESS_PERMISSION_READ-1/")
+		assert.Contains(t, seen[1], "Credential=STORAGE_ACCESS_PERMISSION_READ-1/")
+		assert.Contains(t, seen[2], "Credential=STORAGE_ACCESS_PERMISSION_READ_WRITE-2/")
+		assert.Contains(t, seen[3], "Credential=STORAGE_ACCESS_PERMISSION_UNSPECIFIED-3/")
+	})
+
+	t.Run("auto-renews expired cached session and recovers from target change", func(t *testing.T) {
+		endpoint, getSeen := newS3Spy(t)
+		var calls atomic.Int32
+		c := newClient(&cachingTestHandler{
+			createSession: func(_ context.Context, _ *workflowsv1.CreateStorageAccessSessionRequest) (*workflowsv1.StorageAccessSession, error) {
+				expired := time.Now().Add(-time.Minute)
+				fresh := time.Now().Add(time.Hour)
+				switch calls.Add(1) {
+				case 1:
+					return makeS3Session(bucketTestLocationID, endpoint, "images-v1", "key1", &expired), nil
+				case 2:
+					return makeS3Session(bucketTestLocationID, endpoint, "images-v1", "key2", &expired), nil
+				case 3:
+					return makeS3Session(bucketTestLocationID, endpoint, "images-v1", "key3", &fresh), nil
+				case 4:
+					return makeS3Session(bucketTestLocationID, endpoint, "images-v1", "key4", &expired), nil
+				case 5:
+					return makeS3Session(bucketTestLocationID, endpoint, "images-v2", "key5", &fresh), nil
+				default:
+					return makeS3Session(bucketTestLocationID, endpoint, "images-v2", "key6", &fresh), nil
+				}
+			},
+		})
+
+		// Call 1 seeds expired session; call 2 returns expired renewal (fails closed without evicting).
+		openClose(t, func() (*blob.Bucket, error) { return c.OpenBucket(t.Context(), "results", WithReadAccess()) })
+		_, err := c.OpenBucket(t.Context(), "results", WithReadAccess())
+		require.ErrorContains(t, err, "expired")
+		assert.Equal(t, int32(2), calls.Load())
+
+		// Call 3 succeeds with same target -> refreshes cached session in place; subsequent open reuses it.
+		openReadClose(t, func() (*blob.Bucket, error) { return c.OpenBucket(t.Context(), "results", WithReadAccess()) }, "scene-v1.tif")
+		openClose(t, func() (*blob.Bucket, error) { return c.OpenBucket(t.Context(), "results", WithReadAccess()) })
+		assert.Equal(t, int32(3), calls.Load())
+
+		// Call 4 (write): expired seed -> call 5 target change -> evicts and retries (call 6) with images-v2.
+		openClose(t, func() (*blob.Bucket, error) { return c.OpenBucket(t.Context(), "results", WithWriteAccess()) })
+		openReadClose(t, func() (*blob.Bucket, error) { return c.OpenBucket(t.Context(), "results", WithWriteAccess()) }, "scene-v2.tif")
+		openClose(t, func() (*blob.Bucket, error) { return c.OpenBucket(t.Context(), "results", WithWriteAccess()) })
+		assert.Equal(t, int32(6), calls.Load())
+
+		seen := getSeen()
+		require.Len(t, seen, 2)
+		assert.Contains(t, seen[0], "Credential=key3/")
+		assert.True(t, strings.HasSuffix(seen[0], ":/images-v1/scene-v1.tif"), "got %q", seen[0])
+		assert.Contains(t, seen[1], "Credential=key6/")
+		assert.True(t, strings.HasSuffix(seen[1], ":/images-v2/scene-v2.tif"), "got %q", seen[1])
+	})
+
+	t.Run("recovers from slug reassignment to new location ID", func(t *testing.T) {
+		endpoint, getSeen := newS3Spy(t)
+		id1 := uuid.MustParse("11111111-1111-1111-1111-111111111111")
+		id2 := uuid.MustParse("22222222-2222-2222-2222-222222222222")
+		id3 := uuid.MustParse("33333333-3333-3333-3333-333333333333")
+		activeID, activeBucket := id1, "bucket-1"
+		expiredOnFirst := false
+		var calls atomic.Int32
+		c := newClient(&cachingTestHandler{
+			createSession: func(_ context.Context, req *workflowsv1.CreateStorageAccessSessionRequest) (*workflowsv1.StorageAccessSession, error) {
+				calls.Add(1)
+				if reqID := req.GetId().AsUUID(); reqID != uuid.Nil && reqID != activeID {
+					return nil, connect.NewError(connect.CodeNotFound, "location deleted")
+				}
+				exp := time.Now().Add(time.Hour)
+				if expiredOnFirst {
+					expiredOnFirst = false
+					exp = time.Now().Add(-time.Minute)
+				}
+				return makeS3Session(activeID, endpoint, activeBucket, "k-"+activeBucket, &exp), nil
+			},
+			getLocation: func(_ context.Context, _ *workflowsv1.GetStorageLocationRequest) (*workflowsv1.StorageLocation, error) {
+				return makeLocation(activeID, "results", "Results"), nil
+			},
+		})
+
+		// Open "results" -> caches id1; Get after out-of-band reassignment learns id2 and evicts id1.
+		openClose(t, func() (*blob.Bucket, error) { return c.OpenBucket(t.Context(), "results", WithReadAccess()) })
+		activeID, activeBucket = id2, "bucket-2"
+		_, err := c.Get(t.Context(), "results")
+		require.NoError(t, err)
+		openReadClose(t, func() (*blob.Bucket, error) { return c.OpenBucket(t.Context(), "results", WithReadAccess()) }, "a.tif")
+		assert.Equal(t, int32(2), calls.Load())
+
+		// Seed an expired write session for id2, then reassign "results" to id3 out-of-band without Get:
+		// expired renewal receives CodeNotFound on id2, evicts id2, and retries by slug to resolve id3.
+		expiredOnFirst = true
+		openClose(t, func() (*blob.Bucket, error) { return c.OpenBucket(t.Context(), "results", WithWriteAccess()) })
+		activeID, activeBucket = id3, "bucket-3"
+		openReadClose(t, func() (*blob.Bucket, error) { return c.OpenBucket(t.Context(), "results", WithWriteAccess()) }, "b.tif")
+		assert.Equal(t, int32(5), calls.Load())
+
+		seen := getSeen()
+		require.Len(t, seen, 2)
+		assert.True(t, strings.HasSuffix(seen[0], ":/bucket-2/a.tif"), "got %q", seen[0])
+		assert.True(t, strings.HasSuffix(seen[1], ":/bucket-3/b.tif"), "got %q", seen[1])
+	})
+
+	t.Run("coalesces concurrent cold opens and hands off on leader cancellation", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			const endpoint = "https://storage.example"
+			var calls atomic.Int32
+			started := make(chan struct{})
+			release := make(chan struct{})
+			handler := &cachingTestHandler{
+				createSession: func(ctx context.Context, _ *workflowsv1.CreateStorageAccessSessionRequest) (*workflowsv1.StorageAccessSession, error) {
+					if calls.Add(1) == 1 {
+						close(started)
+						select {
+						case <-release:
+						case <-ctx.Done():
+							return nil, ctx.Err()
+						}
+					}
+					exp := time.Now().Add(time.Hour)
+					return makeS3Session(bucketTestLocationID, endpoint, "images", "shared", &exp), nil
+				},
+			}
+			c := newClient(handler)
+
+			const workers = 6
+			errs := make([]error, workers)
+			var wg sync.WaitGroup
+			for i := range workers {
+				wg.Go(func() {
+					b, err := c.OpenBucket(t.Context(), "results", WithReadAccess())
+					if err != nil {
+						errs[i] = err
+						return
+					}
+					errs[i] = b.Close()
+				})
+			}
+			<-started
+			synctest.Wait()
+			close(release)
+			wg.Wait()
+			for i := range workers {
+				require.NoError(t, errs[i])
+			}
+			assert.Equal(t, int32(1), calls.Load(), "concurrent cold opens must coalesce to one RPC")
+
+			// Verify canceled leader hands off cleanly to a waiting caller on a separate key.
+			leaderStarted := make(chan struct{})
+			var secondCalls atomic.Int32
+			handler.createSession = func(ctx context.Context, _ *workflowsv1.CreateStorageAccessSessionRequest) (*workflowsv1.StorageAccessSession, error) {
+				if secondCalls.Add(1) == 1 {
+					close(leaderStarted)
+					<-ctx.Done()
+					return nil, ctx.Err()
+				}
+				exp := time.Now().Add(time.Hour)
+				return makeS3Session(bucketTestLocationID, endpoint, "images", "recovered", &exp), nil
+			}
+			leaderCtx, cancelLeader := context.WithCancel(t.Context())
+			leaderDone := make(chan error, 1)
+			go func() {
+				_, err := c.OpenBucket(leaderCtx, "other", WithReadAccess())
+				leaderDone <- err
+			}()
+			<-leaderStarted
+			waiterDone := make(chan error, 1)
+			go func() {
+				b, err := c.OpenBucket(t.Context(), "other", WithReadAccess())
+				if err == nil {
+					err = b.Close()
+				}
+				waiterDone <- err
+			}()
+			synctest.Wait()
+			cancelLeader()
+			require.ErrorIs(t, <-leaderDone, context.Canceled)
+			require.NoError(t, <-waiterDone)
+			assert.Equal(t, int32(2), secondCalls.Load())
+		})
+	})
+
+	t.Run("eviction during in-flight open does not repopulate or coalesce stale session", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			const endpoint = "https://storage.example"
+			var calls atomic.Int32
+			firstStarted := make(chan struct{})
+			releaseFirst := make(chan struct{})
+			c := newClient(&cachingTestHandler{
+				createSession: func(_ context.Context, _ *workflowsv1.CreateStorageAccessSessionRequest) (*workflowsv1.StorageAccessSession, error) {
+					exp := time.Now().Add(time.Hour)
+					if calls.Add(1) == 1 {
+						close(firstStarted)
+						<-releaseFirst
+						return makeS3Session(bucketTestLocationID, endpoint, "stale-bucket", "stale", &exp), nil
+					}
+					return makeS3Session(bucketTestLocationID, endpoint, "fresh-bucket", "fresh", &exp), nil
+				},
+				updateLoc: func(_ context.Context, _ *workflowsv1.UpdateStorageLocationRequest) (*workflowsv1.StorageLocation, error) {
+					return makeLocation(bucketTestLocationID, "results", "Updated"), nil
+				},
+			})
+
+			firstDone := make(chan error, 1)
+			go func() {
+				b, err := c.OpenBucket(t.Context(), "results", WithReadAccess())
+				if err == nil {
+					err = b.Close()
+				}
+				firstDone <- err
+			}()
+			<-firstStarted
+			synctest.Wait()
+
+			// Update while call 1 is in flight clears inflight so call 2 starts immediately and caches fresh-bucket.
+			_, err := c.Update(t.Context(), "results", UpdateLocationParams{Name: new("Updated")})
+			require.NoError(t, err)
+			openClose(t, func() (*blob.Bucket, error) { return c.OpenBucket(t.Context(), "results", WithReadAccess()) })
+			assert.Equal(t, int32(2), calls.Load())
+
+			// Letting call 1 finish must NOT overwrite the fresh cached session.
+			close(releaseFirst)
+			require.NoError(t, <-firstDone)
+
+			c.sessions.mu.Lock()
+			entry, ok := c.sessions.sessions[sessionKey{id: bucketTestLocationID, perm: AccessRead}]
+			c.sessions.mu.Unlock()
+			require.True(t, ok)
+			assert.Equal(t, "fresh-bucket", entry.cache.target.bucket)
+		})
+	})
+
+	t.Run("does not coalesce concurrent slug and ID opens across slug reassignment", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			const endpoint = "https://storage.example"
+			id1 := uuid.MustParse("11111111-1111-1111-1111-111111111111")
+			id2 := uuid.MustParse("22222222-2222-2222-2222-222222222222")
+			slugStarted := make(chan struct{})
+			releaseSlug := make(chan struct{})
+			c := newClient(&cachingTestHandler{
+				getLocation: func(_ context.Context, _ *workflowsv1.GetStorageLocationRequest) (*workflowsv1.StorageLocation, error) {
+					return makeLocation(id1, "results", "Results"), nil
+				},
+				createSession: func(_ context.Context, req *workflowsv1.CreateStorageAccessSessionRequest) (*workflowsv1.StorageAccessSession, error) {
+					if req.GetId().AsUUID() == id1 {
+						return nil, connect.NewError(connect.CodeNotFound, "id1 deleted")
+					}
+					close(slugStarted)
+					<-releaseSlug
+					exp := time.Now().Add(time.Hour)
+					return makeS3Session(id2, endpoint, "bucket-2", "k2", &exp), nil
+				},
+			})
+
+			_, err := c.Get(t.Context(), "results")
+			require.NoError(t, err)
+
+			slugDone := make(chan error, 1)
+			go func() {
+				b, err := c.OpenBucket(t.Context(), "results", WithWriteAccess())
+				if err == nil {
+					err = b.Close()
+				}
+				slugDone <- err
+			}()
+			<-slugStarted
+			synctest.Wait()
+
+			_, err = c.OpenBucketByID(t.Context(), id1, WithWriteAccess())
+			require.Error(t, err)
+			assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
+
+			close(releaseSlug)
+			require.NoError(t, <-slugDone)
+		})
+	})
+
+	t.Run("expires non-temporary sessions after staticSessionCacheTTL", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			const endpoint = "https://storage.example"
+			var calls atomic.Int32
+			c := newClient(&cachingTestHandler{
+				createSession: func(_ context.Context, _ *workflowsv1.CreateStorageAccessSessionRequest) (*workflowsv1.StorageAccessSession, error) {
+					calls.Add(1)
+					return makeS3Session(bucketTestLocationID, endpoint, "images", "static-key", nil), nil
+				},
+			})
+
+			openClose(t, func() (*blob.Bucket, error) { return c.OpenBucket(t.Context(), "results", WithReadAccess()) })
+			time.Sleep(staticSessionCacheTTL - time.Second)
+			openClose(t, func() (*blob.Bucket, error) { return c.OpenBucket(t.Context(), "results", WithReadAccess()) })
+			assert.Equal(t, int32(1), calls.Load())
+
+			time.Sleep(2 * time.Second)
+			openClose(t, func() (*blob.Bucket, error) { return c.OpenBucket(t.Context(), "results", WithReadAccess()) })
+			assert.Equal(t, int32(2), calls.Load())
+		})
+	})
+
+	t.Run("evicts on Update and Delete and never caches errors or local locations", func(t *testing.T) {
+		const endpoint = "https://storage.example"
+		var calls atomic.Int32
+		returnLocal := true
+		c := newClient(&cachingTestHandler{
+			createSession: func(_ context.Context, _ *workflowsv1.CreateStorageAccessSessionRequest) (*workflowsv1.StorageAccessSession, error) {
+				calls.Add(1)
+				if returnLocal {
+					return workflowsv1.StorageAccessSession_builder{
+						StorageLocationId: tileboxv1.NewUUID(bucketTestLocationID),
+						Local:             workflowsv1.StorageLocalConnection_builder{Path: "/tmp/local"}.Build(),
+					}.Build(), nil
+				}
+				exp := time.Now().Add(time.Hour)
+				return makeS3Session(bucketTestLocationID, endpoint, "images", "live", &exp), nil
+			},
+			updateLoc: func(_ context.Context, _ *workflowsv1.UpdateStorageLocationRequest) (*workflowsv1.StorageLocation, error) {
+				return makeLocation(bucketTestLocationID, "results", "Updated"), nil
+			},
+			deleteLoc: func(_ context.Context, _ *workflowsv1.DeleteStorageLocationRequest) (*emptypb.Empty, error) {
+				return &emptypb.Empty{}, nil
+			},
+		})
+
+		// Local location error is not cached.
+		var localErr *LocalLocationError
+		_, err := c.OpenBucket(t.Context(), "results", WithReadAccess())
+		require.ErrorAs(t, err, &localErr)
+		returnLocal = false
+
+		openClose(t, func() (*blob.Bucket, error) { return c.OpenBucket(t.Context(), "results", WithReadAccess()) })
+		assert.Equal(t, int32(2), calls.Load())
+
+		// Update evicts cached sessions for both slug and ID.
+		_, err = c.Update(t.Context(), "results", UpdateLocationParams{Name: new("Updated")})
+		require.NoError(t, err)
+		openClose(t, func() (*blob.Bucket, error) {
+			return c.OpenBucketByID(t.Context(), bucketTestLocationID, WithReadAccess())
+		})
+		assert.Equal(t, int32(3), calls.Load())
+
+		// Delete evicts cached sessions for both slug and ID.
+		require.NoError(t, c.Delete(t.Context(), "results"))
+		openClose(t, func() (*blob.Bucket, error) { return c.OpenBucket(t.Context(), "results", WithReadAccess()) })
+		assert.Equal(t, int32(4), calls.Load())
+
+		// Delete(slug) for an unknown slug still clears ID-only cached sessions.
+		require.NoError(t, c.Delete(t.Context(), "results"))
+		openClose(t, func() (*blob.Bucket, error) {
+			return c.OpenBucketByID(t.Context(), bucketTestLocationID, WithReadAccess())
+		})
+		require.NoError(t, c.Delete(t.Context(), "unknown-slug"))
+		openClose(t, func() (*blob.Bucket, error) {
+			return c.OpenBucketByID(t.Context(), bucketTestLocationID, WithReadAccess())
+		})
+		assert.Equal(t, int32(6), calls.Load())
+	})
 }

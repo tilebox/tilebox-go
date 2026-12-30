@@ -14,10 +14,7 @@ type ProgressRootTask struct {
 
 func (t *ProgressRootTask) Execute(ctx context.Context) error {
 	// report how many units of work need to be done
-	err := workflows.DefaultProgress().Add(ctx, t.N)
-	if err != nil {
-		return err
-	}
+	workflows.DefaultProgress().Add(ctx, t.N)
 
 	for range t.N {
 		_, err := workflows.SubmitSubtask(ctx, &ProgressSubTask{})
@@ -33,10 +30,7 @@ type ProgressSubTask struct{}
 
 func (t *ProgressSubTask) Execute(ctx context.Context) error {
 	// report that one unit of work has been completed
-	err := workflows.DefaultProgress().Done(ctx, 1)
-	if err != nil {
-		return err
-	}
+	workflows.DefaultProgress().Done(ctx, 1)
 
 	return nil
 }

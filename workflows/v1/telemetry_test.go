@@ -782,6 +782,16 @@ func (s *telemetryStubWorkflowsService) GetCluster(_ context.Context, req *workf
 	return workflowsv1.Cluster_builder{Slug: slug, DisplayName: "Default"}.Build(), nil
 }
 
+func (s *telemetryStubWorkflowsService) GetClusterRunnerEnvironment(_ context.Context, req *workflowsv1.GetClusterRunnerEnvironmentRequest) (*workflowsv1.GetClusterRunnerEnvironmentResponse, error) {
+	slug := req.GetClusterSlug()
+	if slug == "" {
+		slug = "default-cluster"
+	}
+	return workflowsv1.GetClusterRunnerEnvironmentResponse_builder{
+		Cluster: workflowsv1.Cluster_builder{Slug: slug, DisplayName: "Default"}.Build(),
+	}.Build(), nil
+}
+
 type otlpCollectorServer struct {
 	server *httptest.Server
 

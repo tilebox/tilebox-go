@@ -31,7 +31,7 @@ func (t *RootTask) Execute(ctx context.Context) error {
 	slog.InfoContext(ctx, "Submitted map tasks", slog.Int("count", len(mapFutures)))
 
 	mapProgress := workflows.Progress("map")
-	_ = mapProgress.Add(ctx, uint64(len(mapFutures)))
+	mapProgress.Add(ctx, uint64(len(mapFutures)))
 
 	for i := range t.NumReduceTasks {
 		_, err := workflows.SubmitSubtask(ctx, &ReduceTask{
@@ -45,7 +45,7 @@ func (t *RootTask) Execute(ctx context.Context) error {
 	slog.InfoContext(ctx, "Submitted reduce tasks", slog.Uint64("count", t.NumReduceTasks))
 
 	reduceProgress := workflows.Progress("reduce")
-	_ = reduceProgress.Add(ctx, t.NumReduceTasks)
+	reduceProgress.Add(ctx, t.NumReduceTasks)
 
 	return nil
 }
@@ -57,7 +57,7 @@ type MapTask struct {
 
 func (t *MapTask) Execute(ctx context.Context) error {
 	slog.InfoContext(ctx, "Executing map task", slog.Uint64("index", t.Index))
-	_ = workflows.Progress("map").Done(ctx, 1)
+	workflows.Progress("map").Done(ctx, 1)
 	return nil
 }
 
@@ -68,7 +68,7 @@ type ReduceTask struct {
 
 func (t *ReduceTask) Execute(ctx context.Context) error {
 	slog.InfoContext(ctx, "Executing reduce task", slog.Uint64("reducer_index", t.ReducerIndex))
-	_ = workflows.Progress("reduce").Done(ctx, 1)
+	workflows.Progress("reduce").Done(ctx, 1)
 	return nil
 }
 

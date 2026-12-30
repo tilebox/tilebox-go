@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/tilebox/tilebox-go/storage/v1/internal/driver"
 )
@@ -115,20 +116,36 @@ func (t sessionTarget) validToken(token string) bool {
 	return token == "" && !t.temporary
 }
 
+type inflightCall[T any] struct {
+	done           chan struct{}
+	val            T
+	err            error
+	callerCanceled bool
+}
+
+func (c *inflightCall[T]) wait(ctx context.Context) (T, bool, error) {
+	var zero T
+	select {
+	case <-ctx.Done():
+		return zero, false, ctx.Err()
+	case <-c.done:
+		if err := ctx.Err(); err != nil {
+			return zero, false, err
+		}
+		if c.callerCanceled {
+			return zero, true, nil
+		}
+		return c.val, false, c.err
+	}
+}
+
 type sessionCache struct {
 	target    sessionTarget
 	renew     func(context.Context) (*AccessSession, error)
 	mu        sync.Mutex
 	current   *driver.Session
 	refreshAt time.Time
-	pending   *refresh
-}
-
-type refresh struct {
-	done           chan struct{}
-	session        *driver.Session
-	err            error
-	callerCanceled bool
+	pending   *inflightCall[*driver.Session]
 }
 
 func newSessionCache(seed *AccessSession, renew func(context.Context) (*AccessSession, error)) (*sessionCache, error) {
@@ -169,27 +186,22 @@ func (c *sessionCache) get(ctx context.Context) (*driver.Session, error) {
 		}
 		if p := c.pending; p != nil {
 			c.mu.Unlock()
-			select {
-			case <-ctx.Done():
-				return nil, ctx.Err()
-			case <-p.done:
-				if err := ctx.Err(); err != nil {
-					return nil, err
-				}
-				if p.callerCanceled {
-					continue // Elect a caller whose context is still live.
-				}
-				return p.session, p.err
+			s, retry, err := p.wait(ctx)
+			if retry {
+				continue // Elect a caller whose context is still live.
 			}
+			return s, err
 		}
-		p := &refresh{done: make(chan struct{})}
+		p := &inflightCall[*driver.Session]{done: make(chan struct{})}
 		c.pending = p
 		c.mu.Unlock()
 		return c.refresh(ctx, p)
 	}
 }
 
-func (c *sessionCache) refresh(ctx context.Context, p *refresh) (*driver.Session, error) {
+var errSessionTargetChanged = errors.New("renewed session changed storage target or credential type")
+
+func (c *sessionCache) refresh(ctx context.Context, p *inflightCall[*driver.Session]) (*driver.Session, error) {
 	var s *AccessSession
 	var ds *driver.Session
 	var err error
@@ -203,7 +215,7 @@ func (c *sessionCache) refresh(ctx context.Context, p *refresh) (*driver.Session
 			p.err = err
 		default:
 			c.store(s, ds)
-			p.session = ds
+			p.val = ds
 		}
 		c.pending = nil
 		close(p.done)
@@ -220,7 +232,7 @@ func (c *sessionCache) refresh(ctx context.Context, p *refresh) (*driver.Session
 		if err == nil {
 			switch {
 			case target != c.target:
-				err = errors.New("renewed session changed storage target or credential type")
+				err = errSessionTargetChanged
 			case !time.Now().Before(*s.ExpiresAt):
 				err = errors.New("renewed storage session has expired")
 			default:
@@ -233,4 +245,239 @@ func (c *sessionCache) refresh(ctx context.Context, p *refresh) (*driver.Session
 		return nil, err
 	}
 	return ds, nil
+}
+
+// staticSessionCacheTTL bounds how long non-expiring sessions (static S3 keys, client-managed,
+// or anonymous) stay cached before re-validating with the server, limiting staleness after
+// out-of-band key rotation, permission changes, or deletion.
+const staticSessionCacheTTL = 5 * time.Minute
+
+type (
+	sessionKey struct {
+		id   uuid.UUID
+		perm AccessPermission
+	}
+	sessionSelector struct {
+		id   uuid.UUID
+		slug string
+		perm AccessPermission
+		byID bool
+	}
+	cachedSession struct {
+		cache       *sessionCache
+		cachedUntil time.Time // zero for temporary sessions, which renew via sessionCache.refreshAt
+	}
+	clientSessionStore struct {
+		mu       sync.Mutex
+		sessions map[sessionKey]cachedSession
+		slugToID map[string]uuid.UUID
+		inflight map[sessionSelector]*inflightCall[*sessionCache]
+	}
+)
+
+func newClientSessionStore() *clientSessionStore {
+	return &clientSessionStore{
+		sessions: make(map[sessionKey]cachedSession),
+		slugToID: make(map[string]uuid.UUID),
+		inflight: make(map[sessionSelector]*inflightCall[*sessionCache]),
+	}
+}
+
+func (s *clientSessionStore) recordLocation(loc *Location) {
+	if s == nil || loc == nil || loc.ID == uuid.Nil || loc.Slug == "" {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.setAliasLocked(loc.Slug, loc.ID)
+}
+
+func (s *clientSessionStore) setAliasLocked(slug string, id uuid.UUID) {
+	if slug == "" || id == uuid.Nil || s.slugToID[slug] == id {
+		return
+	}
+	changed := false
+	if prevID, ok := s.slugToID[slug]; ok {
+		s.evictIDLocked(prevID)
+		changed = true
+	}
+	for existingSlug, existingID := range s.slugToID {
+		if existingID == id {
+			delete(s.slugToID, existingSlug)
+			changed = true
+		}
+	}
+	if changed {
+		clear(s.inflight)
+	}
+	s.slugToID[slug] = id
+}
+
+func (s *clientSessionStore) evictIDLocked(id uuid.UUID) {
+	for k := range s.sessions {
+		if k.id == id {
+			delete(s.sessions, k)
+		}
+	}
+	for sl, mappedID := range s.slugToID {
+		if mappedID == id {
+			delete(s.slugToID, sl)
+		}
+	}
+}
+
+func (s *clientSessionStore) evict(slug string, id uuid.UUID) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.evictLocked(slug, id)
+}
+
+func (s *clientSessionStore) evictLocked(slug string, id uuid.UUID) {
+	clear(s.inflight)
+
+	mappedID := s.slugToID[slug]
+	if mappedID != uuid.Nil {
+		s.evictIDLocked(mappedID)
+	}
+	if id != uuid.Nil && id != mappedID {
+		s.evictIDLocked(id)
+	}
+	if mappedID == uuid.Nil && id == uuid.Nil && slug != "" {
+		// Delete(slug) on a location opened only by ID has no slugToID entry;
+		// clear cached sessions so the deleted location cannot stay cached by ID.
+		clear(s.sessions)
+	}
+}
+
+func (s *clientSessionStore) evictIfCurrent(target *sessionCache, slug string, perm AccessPermission) {
+	if s == nil || target == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if cur, ok := s.sessions[sessionKey{id: target.target.id, perm: perm}]; ok && cur.cache == target {
+		s.evictLocked(slug, target.target.id)
+	}
+}
+
+func (s *clientSessionStore) lookupOrStart(sel sessionSelector) (*sessionCache, *inflightCall[*sessionCache], bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	locID := sel.id
+	if !sel.byID {
+		locID = s.slugToID[sel.slug]
+	}
+	if locID != uuid.Nil {
+		sk := sessionKey{id: locID, perm: sel.perm}
+		if entry, ok := s.sessions[sk]; ok {
+			if entry.cachedUntil.IsZero() || time.Now().Before(entry.cachedUntil) {
+				return entry.cache, nil, false
+			}
+			delete(s.sessions, sk)
+		}
+	}
+	if call, ok := s.inflight[sel]; ok {
+		return nil, call, false
+	}
+	call := &inflightCall[*sessionCache]{done: make(chan struct{})}
+	s.inflight[sel] = call
+	return nil, call, true
+}
+
+func (s *clientSessionStore) open(ctx context.Context, client sessionClient, sel sessionSelector) (*sessionCache, *driver.Session, error) {
+	if s == nil {
+		cache, err := createSessionCache(ctx, client, sel)
+		if err != nil {
+			return nil, nil, err
+		}
+		return cache, cache.seed(), nil
+	}
+
+	retried := false
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, nil, err
+		}
+
+		cached, call, leader := s.lookupOrStart(sel)
+		switch {
+		case cached != nil:
+			seed, err := cached.get(ctx)
+			if err == nil {
+				return cached, seed, nil
+			}
+			recoverable := errors.Is(err, errSessionTargetChanged) || (!sel.byID && connect.CodeOf(err) == connect.CodeNotFound)
+			if recoverable && !retried {
+				retried = true
+				s.evictIfCurrent(cached, sel.slug, sel.perm)
+				continue
+			}
+			return nil, nil, err
+		case leader:
+			if err := s.createAndStore(ctx, client, sel, call); err != nil {
+				return nil, nil, err
+			}
+			return call.val, call.val.seed(), nil
+		default:
+			cache, retry, err := call.wait(ctx)
+			if retry {
+				continue
+			}
+			if err != nil {
+				return nil, nil, err
+			}
+			return cache, cache.seed(), nil
+		}
+	}
+}
+
+func (s *clientSessionStore) createAndStore(
+	ctx context.Context,
+	client sessionClient,
+	sel sessionSelector,
+	call *inflightCall[*sessionCache],
+) error {
+	var cache *sessionCache
+	var err error
+	completed := false
+	defer func() {
+		s.mu.Lock()
+		stillCurrent := s.inflight[sel] == call
+		if stillCurrent {
+			delete(s.inflight, sel)
+		}
+		switch {
+		case !completed:
+			call.err = errors.New("storage session creation panicked")
+		case err != nil:
+			call.err = err
+		default:
+			if stillCurrent {
+				locID := cache.target.id
+				if !sel.byID {
+					s.setAliasLocked(sel.slug, locID)
+				}
+				entry := cachedSession{cache: cache}
+				if !cache.target.temporary {
+					entry.cachedUntil = time.Now().Add(staticSessionCacheTTL)
+				}
+				s.sessions[sessionKey{id: locID, perm: sel.perm}] = entry
+			}
+			call.val = cache
+		}
+		close(call.done)
+		s.mu.Unlock()
+	}()
+
+	cache, err = createSessionCache(ctx, client, sel)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		call.callerCanceled = true
+		err = ctxErr
+	}
+	completed = true
+	return err
 }

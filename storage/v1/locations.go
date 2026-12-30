@@ -164,7 +164,9 @@ func (c *Client) Create(ctx context.Context, spec LocationSpec) (*Location, erro
 	if err != nil {
 		return nil, err
 	}
-	return LocationFromProto(response), nil
+	loc := LocationFromProto(response)
+	c.sessions.recordLocation(loc)
+	return loc, nil
 }
 
 // Get returns a storage location by slug. Referencing "default" provisions the organization's default Tilebox-hosted bucket on demand.
@@ -186,6 +188,7 @@ func (c *Client) List(ctx context.Context) ([]*Location, error) {
 	locations := make([]*Location, len(response.GetLocations()))
 	for i, location := range response.GetLocations() {
 		locations[i] = LocationFromProto(location)
+		c.sessions.recordLocation(locations[i])
 	}
 	return locations, nil
 }
@@ -216,14 +219,25 @@ func (c *Client) Update(ctx context.Context, slug string, params UpdateLocationP
 	if err != nil {
 		return nil, err
 	}
-	return LocationFromProto(response), nil
+	loc := LocationFromProto(response)
+	var locID uuid.UUID
+	if loc != nil {
+		locID = loc.ID
+	}
+	c.sessions.evict(slug, locID)
+	c.sessions.recordLocation(loc)
+	return loc, nil
 }
 
 // Delete removes the location and its subscriptions from Tilebox.
 // Customer-owned cloud resources and local directories are never deleted; Tilebox-hosted buckets and their contents are permanently deleted.
 // The reserved "default" hosted location cannot be deleted.
 func (c *Client) Delete(ctx context.Context, slug string) error {
-	return c.service.DeleteStorageLocation(ctx, slug)
+	if err := c.service.DeleteStorageLocation(ctx, slug); err != nil {
+		return err
+	}
+	c.sessions.evict(slug, uuid.Nil)
+	return nil
 }
 
 func (c *Client) get(ctx context.Context, req *workflowsv1.GetStorageLocationRequest) (*Location, error) {
@@ -231,7 +245,9 @@ func (c *Client) get(ctx context.Context, req *workflowsv1.GetStorageLocationReq
 	if err != nil {
 		return nil, err
 	}
-	return LocationFromProto(response), nil
+	loc := LocationFromProto(response)
+	c.sessions.recordLocation(loc)
+	return loc, nil
 }
 
 // LocationFromProto converts an API response to a Location, preserving nil.

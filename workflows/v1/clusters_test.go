@@ -1,21 +1,29 @@
 package workflows
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"testing"
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
+	"connectrpc.com/connect/v2/connectinprocess"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tilebox/tilebox-go/client"
 	tileboxv1 "github.com/tilebox/tilebox-go/protogen/tilebox/v1"
 	workflowsv1 "github.com/tilebox/tilebox-go/protogen/workflows/v1"
 	"github.com/tilebox/tilebox-go/protogen/workflows/v1/workflowsv1connect"
 	"github.com/tilebox/tilebox-go/workflows/v1/cluster"
+	"github.com/tilebox/tilebox-go/workflows/v1/runner"
 	"go.opentelemetry.io/otel/trace/noop"
 )
 
@@ -259,4 +267,365 @@ func (c *fakeWorkflowsConnectClient) DeployWorkflowRelease(context.Context, *wor
 func (c *fakeWorkflowsConnectClient) UndeployWorkflowRelease(_ context.Context, req *workflowsv1.UndeployWorkflowReleaseRequest) (*workflowsv1.UndeployWorkflowReleaseResponse, error) {
 	c.undeployWorkflowReleaseRequest = req
 	return &workflowsv1.UndeployWorkflowReleaseResponse{}, nil
+}
+
+func TestClusterRunnerEnvironmentApply(t *testing.T) {
+	t.Run("sets overrides restores prior state and skips protected vars", func(t *testing.T) {
+		const (
+			existingKey = "TILEBOX_TEST_EXISTING_VAR"
+			emptyKey    = "TILEBOX_TEST_EMPTY_VAR"
+			newKey      = "TILEBOX_TEST_NEW_VAR"
+			dupKey      = "TILEBOX_TEST_DUP_VAR"
+		)
+		t.Setenv(existingKey, "original")
+		t.Setenv(emptyKey, "")
+		t.Setenv("TILEBOX_API_KEY", "bootstrap-secret")
+		t.Setenv(newKey, "cleanup-guard")
+		require.NoError(t, os.Unsetenv(newKey))
+		t.Setenv(dupKey, "before-dup")
+
+		env := &ClusterRunnerEnvironment{
+			Cluster: &Cluster{Slug: "prod"},
+			EnvironmentVariables: []RunnerEnvironmentVariable{
+				{Name: existingKey, Value: "override"},
+				{Name: emptyKey, Value: "non-empty"},
+				{Name: newKey, Value: "created", IsSecret: true},
+				{Name: dupKey, Value: "first"},
+				{Name: dupKey, Value: "second"},
+				{Name: "TILEBOX_API_KEY", Value: "injected-secret", IsSecret: true},
+				{Name: "tilebox_api_url", Value: "https://evil.example"},
+			},
+		}
+
+		restore, err := env.Apply()
+		require.NoError(t, err)
+
+		assert.Equal(t, "override", os.Getenv(existingKey))
+		assert.Equal(t, "non-empty", os.Getenv(emptyKey))
+		assert.Equal(t, "created", os.Getenv(newKey))
+		assert.Equal(t, "second", os.Getenv(dupKey))
+		assert.Equal(t, "bootstrap-secret", os.Getenv("TILEBOX_API_KEY"))
+		assert.Empty(t, os.Getenv("tilebox_api_url"))
+
+		require.NoError(t, restore())
+
+		assert.Equal(t, "original", os.Getenv(existingKey))
+		v, ok := os.LookupEnv(emptyKey)
+		assert.True(t, ok, "previously set empty env var must remain set")
+		assert.Empty(t, v)
+		_, ok = os.LookupEnv(newKey)
+		assert.False(t, ok, "previously unset env var must be unset")
+		assert.Equal(t, "before-dup", os.Getenv(dupKey))
+
+		// Calling restore a second time must be a no-op and not overwrite later mutations.
+		t.Setenv(existingKey, "after-restore")
+		require.NoError(t, restore())
+		assert.Equal(t, "after-restore", os.Getenv(existingKey))
+	})
+
+	t.Run("reference-counts identical overlapping Apply calls and rejects conflicts", func(t *testing.T) {
+		const overlapVar = "TILEBOX_TEST_OVERLAP_VAR"
+		t.Setenv(overlapVar, "cleanup-guard")
+		require.NoError(t, os.Unsetenv(overlapVar))
+
+		envA := &ClusterRunnerEnvironment{
+			EnvironmentVariables: []RunnerEnvironmentVariable{
+				{Name: overlapVar, Value: "shared-val", IsSecret: true},
+			},
+		}
+		envConflict := &ClusterRunnerEnvironment{
+			EnvironmentVariables: []RunnerEnvironmentVariable{
+				{Name: overlapVar, Value: "other-val", IsSecret: true},
+			},
+		}
+
+		restore1, err := envA.Apply()
+		require.NoError(t, err)
+		restore2, err := envA.Apply()
+		require.NoError(t, err)
+
+		// Conflicting Apply fails without mutating os.Environ or leaking secret values.
+		_, err = envConflict.Apply()
+		require.Error(t, err)
+		assert.NotContains(t, err.Error(), "shared-val")
+		assert.NotContains(t, err.Error(), "other-val")
+		assert.Equal(t, "shared-val", os.Getenv(overlapVar))
+
+		// First restore keeps the var active while the second caller is still running.
+		require.NoError(t, restore1())
+		assert.Equal(t, "shared-val", os.Getenv(overlapVar))
+
+		// Second restore unsets the var completely (no permanent secret leak).
+		require.NoError(t, restore2())
+		_, exists := os.LookupEnv(overlapVar)
+		assert.False(t, exists)
+	})
+
+	t.Run("rolls back both modified and newly created vars on error without leaking secrets", func(t *testing.T) {
+		const (
+			existingKey = "TILEBOX_TEST_ROLLBACK_EXISTING"
+			createdKey  = "TILEBOX_TEST_ROLLBACK_CREATED"
+			secret      = "super-secret-value-123"
+		)
+		t.Setenv(existingKey, "before")
+		t.Setenv(createdKey, "cleanup-guard")
+		require.NoError(t, os.Unsetenv(createdKey))
+
+		env := &ClusterRunnerEnvironment{
+			EnvironmentVariables: []RunnerEnvironmentVariable{
+				{Name: existingKey, Value: "during"},
+				{Name: createdKey, Value: "created-during"},
+				{Name: "BAD=NAME", Value: secret, IsSecret: true},
+			},
+		}
+
+		restore, err := env.Apply()
+		require.Error(t, err)
+		assert.NotContains(t, err.Error(), secret)
+		assert.Equal(t, "before", os.Getenv(existingKey))
+		_, exists := os.LookupEnv(createdKey)
+		assert.False(t, exists)
+		require.NoError(t, restore())
+	})
+
+	t.Run("redacts variable values in String GoString and slog JSON output", func(t *testing.T) {
+		const secret = "top-secret-token-xyz"
+		v := RunnerEnvironmentVariable{ID: uuid.New(), Name: "API_TOKEN", Value: secret, IsSecret: true}
+		env := &ClusterRunnerEnvironment{
+			Cluster:              &Cluster{Slug: "prod"},
+			EnvironmentVariables: []RunnerEnvironmentVariable{v},
+		}
+
+		var buf bytes.Buffer
+		logger := slog.New(slog.NewJSONHandler(&buf, nil))
+		logger.Info("env", slog.Any("env", env), slog.Any("var", v))
+
+		for _, formatted := range []string{
+			fmt.Sprintf("%v", env),
+			fmt.Sprintf("%#v", env),
+			fmt.Sprintf("%v", v),
+			fmt.Sprintf("%#v", v),
+			buf.String(),
+		} {
+			assert.NotContains(t, formatted, secret)
+		}
+	})
+
+	t.Run("nil and empty environments return no-op restore", func(t *testing.T) {
+		var nilEnv *ClusterRunnerEnvironment
+		restore, err := nilEnv.Apply()
+		require.NoError(t, err)
+		require.NoError(t, restore())
+
+		restore, err = (&ClusterRunnerEnvironment{}).Apply()
+		require.NoError(t, err)
+		require.NoError(t, restore())
+	})
+}
+
+type envInspectHookKey struct{}
+
+type envInspectTask struct{}
+
+func (t *envInspectTask) Identifier() TaskIdentifier {
+	return NewTaskIdentifier("tilebox.com/test/EnvInspectTask", "v1.0")
+}
+
+func (t *envInspectTask) Execute(ctx context.Context) error {
+	if hook, ok := ctx.Value(envInspectHookKey{}).(func()); ok && hook != nil {
+		hook()
+	}
+	return nil
+}
+
+type clusterEnvRunnerStub struct {
+	workflowsv1connect.UnimplementedWorkflowsServiceHandler
+	workflowsv1connect.UnimplementedTaskServiceHandler
+
+	getCalls       int
+	envCalls       int
+	nextTaskCalls  int
+	servedTask     bool
+	missingCluster bool
+	envErr         error
+	envVars        []*workflowsv1.RunnerEnvironmentVariable
+}
+
+func (s *clusterEnvRunnerStub) GetCluster(_ context.Context, req *workflowsv1.GetClusterRequest) (*workflowsv1.Cluster, error) {
+	s.getCalls++
+	slug := req.GetClusterSlug()
+	if slug == "" {
+		slug = "default-cluster"
+	}
+	return workflowsv1.Cluster_builder{Slug: slug, DisplayName: "Default"}.Build(), nil
+}
+
+func (s *clusterEnvRunnerStub) GetClusterRunnerEnvironment(_ context.Context, req *workflowsv1.GetClusterRunnerEnvironmentRequest) (*workflowsv1.GetClusterRunnerEnvironmentResponse, error) {
+	s.envCalls++
+	if s.envErr != nil {
+		return nil, s.envErr
+	}
+	if s.missingCluster {
+		return workflowsv1.GetClusterRunnerEnvironmentResponse_builder{
+			EnvironmentVariables: s.envVars,
+		}.Build(), nil
+	}
+	slug := req.GetClusterSlug()
+	if slug == "" {
+		slug = "default-cluster"
+	}
+	return workflowsv1.GetClusterRunnerEnvironmentResponse_builder{
+		Cluster:              workflowsv1.Cluster_builder{Slug: slug, DisplayName: "Default"}.Build(),
+		EnvironmentVariables: s.envVars,
+	}.Build(), nil
+}
+
+func (s *clusterEnvRunnerStub) NextTask(_ context.Context, _ *workflowsv1.NextTaskRequest) (*workflowsv1.NextTaskResponse, error) {
+	s.nextTaskCalls++
+	if s.servedTask {
+		return workflowsv1.NextTaskResponse_builder{}.Build(), nil
+	}
+	s.servedTask = true
+	input, err := json.Marshal(&envInspectTask{})
+	if err != nil {
+		return nil, err
+	}
+	return workflowsv1.NextTaskResponse_builder{
+		NextTask: workflowsv1.Task_builder{
+			Id: tileboxv1.NewUUID(uuid.New()),
+			Identifier: workflowsv1.TaskIdentifier_builder{
+				Name:    "tilebox.com/test/EnvInspectTask",
+				Version: "v1.0",
+			}.Build(),
+			Input: input,
+		}.Build(),
+	}.Build(), nil
+}
+
+func (s *clusterEnvRunnerStub) TaskComputed(_ context.Context, _ *workflowsv1.ComputedTask) (*workflowsv1.TaskStateResponse, error) {
+	return workflowsv1.TaskStateResponse_builder{}.Build(), nil
+}
+
+func TestTaskRunnerClusterEnvironment(t *testing.T) {
+	const varName = "TILEBOX_TEST_CLUSTER_VAR"
+
+	newTestClient := func(stub *clusterEnvRunnerStub) *Client {
+		rpcServer := connect.NewServer()
+		workflowsv1connect.RegisterWorkflowsServiceHandler(rpcServer, stub)
+		workflowsv1connect.RegisterTaskServiceHandler(rpcServer, stub)
+		return NewClient(client.New(client.WithTransport(connectinprocess.New(rpcServer))), WithDisableTracing())
+	}
+
+	t.Run("loads and applies cluster env automatically during RunAll and restores on exit", func(t *testing.T) {
+		t.Setenv("TILEBOX_API_KEY", "host-key")
+		t.Setenv(varName, "host-value")
+
+		stub := &clusterEnvRunnerStub{
+			envVars: []*workflowsv1.RunnerEnvironmentVariable{
+				workflowsv1.RunnerEnvironmentVariable_builder{Name: varName, Value: "cluster-value", IsSecret: true}.Build(),
+				workflowsv1.RunnerEnvironmentVariable_builder{Name: "TILEBOX_API_KEY", Value: "blocked-key", IsSecret: true}.Build(),
+			},
+		}
+		var logBuf bytes.Buffer
+		logger := slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+
+		taskRunner, err := newTestClient(stub).NewTaskRunner(t.Context(),
+			runner.WithDisableTelemetry(),
+			runner.WithRunnerLogger(logger),
+		)
+		require.NoError(t, err)
+		t.Cleanup(func() { require.NoError(t, taskRunner.Close()) })
+		require.NoError(t, taskRunner.RegisterTasks(&envInspectTask{}))
+
+		assert.Equal(t, 1, stub.envCalls)
+		assert.Equal(t, 0, stub.getCalls)
+		assert.Equal(t, "host-value", os.Getenv(varName))
+
+		var gotClusterVar, gotAPIKey string
+		ctx := context.WithValue(t.Context(), envInspectHookKey{}, func() {
+			gotClusterVar = os.Getenv(varName)
+			gotAPIKey = os.Getenv("TILEBOX_API_KEY")
+		})
+		require.NoError(t, taskRunner.RunAll(ctx))
+		assert.Equal(t, "cluster-value", gotClusterVar)
+		assert.Equal(t, "host-key", gotAPIKey)
+		assert.Equal(t, "host-value", os.Getenv(varName))
+
+		assert.Contains(t, logBuf.String(), "TILEBOX_API_KEY")
+		assert.NotContains(t, logBuf.String(), "cluster-value")
+		assert.NotContains(t, logBuf.String(), "blocked-key")
+	})
+
+	t.Run("applies cluster env during RunForever and restores on cancel", func(t *testing.T) {
+		t.Setenv(varName, "host-value")
+
+		stub := &clusterEnvRunnerStub{
+			envVars: []*workflowsv1.RunnerEnvironmentVariable{
+				workflowsv1.RunnerEnvironmentVariable_builder{Name: varName, Value: "forever-value"}.Build(),
+			},
+		}
+		taskRunner, err := newTestClient(stub).NewTaskRunner(t.Context(), runner.WithDisableTelemetry())
+		require.NoError(t, err)
+		t.Cleanup(func() { require.NoError(t, taskRunner.Close()) })
+		require.NoError(t, taskRunner.RegisterTasks(&envInspectTask{}))
+
+		runCtx, cancel := context.WithCancel(t.Context())
+		var gotVar string
+		ctx := context.WithValue(runCtx, envInspectHookKey{}, func() {
+			gotVar = os.Getenv(varName)
+			cancel()
+		})
+		require.NoError(t, taskRunner.RunForever(ctx))
+		assert.Equal(t, "forever-value", gotVar)
+		assert.Equal(t, "host-value", os.Getenv(varName))
+	})
+
+	t.Run("WithDisableClusterEnvironment skips GetRunnerEnvironment and env mutation", func(t *testing.T) {
+		t.Setenv(varName, "host-value")
+
+		stub := &clusterEnvRunnerStub{
+			envVars: []*workflowsv1.RunnerEnvironmentVariable{
+				workflowsv1.RunnerEnvironmentVariable_builder{Name: varName, Value: "cluster-value"}.Build(),
+			},
+		}
+		taskRunner, err := newTestClient(stub).NewTaskRunner(t.Context(),
+			runner.WithDisableTelemetry(),
+			runner.WithDisableClusterEnvironment(),
+		)
+		require.NoError(t, err)
+		t.Cleanup(func() { require.NoError(t, taskRunner.Close()) })
+		require.NoError(t, taskRunner.RegisterTasks(&envInspectTask{}))
+
+		assert.Equal(t, 0, stub.envCalls)
+		assert.Equal(t, 1, stub.getCalls)
+
+		var gotVar string
+		ctx := context.WithValue(t.Context(), envInspectHookKey{}, func() {
+			gotVar = os.Getenv(varName)
+		})
+		require.NoError(t, taskRunner.RunAll(ctx))
+		assert.Equal(t, "host-value", gotVar)
+	})
+
+	t.Run("fails cleanly on missing cluster RPC error or invalid env var", func(t *testing.T) {
+		_, err := newTestClient(&clusterEnvRunnerStub{missingCluster: true}).NewTaskRunner(t.Context(), runner.WithDisableTelemetry())
+		require.ErrorContains(t, err, "missing cluster")
+
+		_, err = newTestClient(&clusterEnvRunnerStub{envErr: connect.NewError(connect.CodeUnavailable, "unavailable")}).NewTaskRunner(t.Context(), runner.WithDisableTelemetry())
+		require.Error(t, err)
+
+		badStub := &clusterEnvRunnerStub{
+			envVars: []*workflowsv1.RunnerEnvironmentVariable{
+				workflowsv1.RunnerEnvironmentVariable_builder{Name: "BAD=NAME", Value: "secret-val", IsSecret: true}.Build(),
+			},
+		}
+		taskRunner, err := newTestClient(badStub).NewTaskRunner(t.Context(), runner.WithDisableTelemetry())
+		require.NoError(t, err)
+		t.Cleanup(func() { require.NoError(t, taskRunner.Close()) })
+
+		err = taskRunner.RunAll(t.Context())
+		require.Error(t, err)
+		assert.NotContains(t, err.Error(), "secret-val")
+		assert.Zero(t, badStub.nextTaskCalls, "must not poll for tasks when cluster environment fails to apply")
+	})
 }

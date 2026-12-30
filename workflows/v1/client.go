@@ -81,6 +81,9 @@ func NewClient(rpcClient *connect.Client, options ...ClientOption) *Client {
 }
 
 // NewTaskRunner creates a TaskRunner bound to a cluster, verifying the cluster exists on the server.
+// By default, NewTaskRunner loads the cluster's environment variables and secrets via
+// Clusters.GetRunnerEnvironment and applies them during RunForever and RunAll, restoring the
+// host environment on return. Pass runner.WithDisableClusterEnvironment to opt out.
 // When constructed from a client.New HTTP(S) client with an API key, NewTaskRunner automatically
 // enables Tilebox OTLP trace and log export (respecting WithDisableTracing on the client) unless
 // runner.WithDisableTelemetry is passed. Existing SDK tracer providers and custom slog handlers
@@ -95,6 +98,7 @@ func NewClient(rpcClient *connect.Client, options ...ClientOption) *Client {
 //   - runner.WithRunnerLogger: sets the logger used by the runner; defaults to slog.Default().
 //   - runner.WithDisableMetrics: disables OpenTelemetry metrics for the runner.
 //   - runner.WithDisableTelemetry: disables automatic Tilebox OTLP trace and log export.
+//   - runner.WithDisableClusterEnvironment: disables automatic cluster environment variable loading.
 //   - runner.WithCache: configures the default job-scoped cache from a Tilebox Storage URI.
 //   - runner.WithNamedCache: registers a named job-scoped cache from a Tilebox Storage URI.
 //   - runner.WithCustomCache: configures the default job-scoped cache from a cache.Target.

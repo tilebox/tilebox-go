@@ -123,6 +123,7 @@ type TaskRunner struct {
 	taskDefinitions map[taskIdentifier]ExecutableTask
 	caches          *cache.Registry
 	clients         taskClients
+	clusterEnv      *ClusterRunnerEnvironment
 	closeTelemetry  func(context.Context)
 
 	cluster string
@@ -164,9 +165,25 @@ func newTaskRunnerWithConfig(ctx context.Context, cfg taskRunnerConfig, options 
 		return nil, err
 	}
 
-	cluster, err := cfg.clusterClient.Get(ctx, opts.ClusterSlug)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get cluster: %w", err)
+	var cluster *Cluster
+	var clusterEnv *ClusterRunnerEnvironment
+	if opts.DisableClusterEnvironment {
+		cluster, err = cfg.clusterClient.Get(ctx, opts.ClusterSlug)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get cluster: %w", err)
+		}
+		if cluster == nil {
+			return nil, errors.New("cluster response missing cluster")
+		}
+	} else {
+		clusterEnv, err = cfg.clusterClient.GetRunnerEnvironment(ctx, opts.ClusterSlug)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get cluster runner environment: %w", err)
+		}
+		if clusterEnv == nil || clusterEnv.Cluster == nil {
+			return nil, errors.New("cluster runner environment response missing cluster")
+		}
+		cluster = clusterEnv.Cluster
 	}
 
 	metrics, err := newTaskRunnerMetrics(opts.MeterProvider.Meter(otelMeterName))
@@ -193,6 +210,7 @@ func newTaskRunnerWithConfig(ctx context.Context, cfg taskRunnerConfig, options 
 		taskDefinitions: make(map[taskIdentifier]ExecutableTask),
 		caches:          caches,
 		clients:         clients,
+		clusterEnv:      clusterEnv,
 		closeTelemetry:  closeTelemetry,
 
 		cluster: cluster.Slug,
@@ -229,6 +247,7 @@ func (t *TaskRunner) Close() error {
 	if t == nil {
 		return nil
 	}
+	t.clusterEnv = nil
 	var cacheErr error
 	if t.caches != nil {
 		cacheErr = t.caches.Close()
@@ -267,21 +286,27 @@ func isEmpty(id *tileboxv1.ID) bool {
 
 // RunForever polls for and executes tasks until ctx is canceled or an OS shutdown signal (SIGINT or SIGTERM) is received.
 // If a task is running during shutdown, its final result is reported before returning.
+// Cluster environment variables loaded at runner creation apply for the duration of RunForever and restore on return.
 //
 // Returns: Nil on context cancellation, deadline expiration, or shutdown signal.
 func (t *TaskRunner) RunForever(ctx context.Context) error {
-	ctxSignal, stop := signal.NotifyContext(ctx, runnerShutdownSignals()...)
-	defer stop()
-	t.pollingRunner.service = t.service
-	return t.pollingRunner.RunForever(ctxSignal)
+	return t.withClusterEnvironment(ctx, func() error {
+		ctxSignal, stop := signal.NotifyContext(ctx, runnerShutdownSignals()...)
+		defer stop()
+		t.pollingRunner.service = t.service
+		return t.pollingRunner.RunForever(ctxSignal)
+	})
 }
 
 // RunAll executes available tasks until the cluster has no runnable work left or ctx is canceled.
+// Cluster environment variables loaded at runner creation apply for the duration of RunAll and restore on return.
 //
 // Returns: Nil once idle or canceled.
 func (t *TaskRunner) RunAll(ctx context.Context) error {
-	t.pollingRunner.service = t.service
-	return t.pollingRunner.RunAll(ctx)
+	return t.withClusterEnvironment(ctx, func() error {
+		t.pollingRunner.service = t.service
+		return t.pollingRunner.RunAll(ctx)
+	})
 }
 
 func (t *TaskRunner) TaskIdentifiers() []*workflowsv1.TaskIdentifier {
@@ -322,6 +347,27 @@ func newTaskExecutionError(executionContext *taskExecutionContext, err error) *T
 		failure.ProgressUpdates = executionContext.getProgressUpdates()
 	}
 	return failure
+}
+
+func (t *TaskRunner) withClusterEnvironment(ctx context.Context, run func() error) error {
+	restore, appliedCount, skipped, err := t.clusterEnv.applyTracked()
+	if err != nil {
+		return fmt.Errorf("failed to apply cluster environment: %w", err)
+	}
+	defer func() {
+		if restoreErr := restore(); restoreErr != nil && t.logger != nil {
+			t.logger.WarnContext(ctx, "failed to restore cluster environment", slog.Any("error", restoreErr))
+		}
+	}()
+	if t.logger != nil {
+		if appliedCount > 0 {
+			t.logger.DebugContext(ctx, "Loaded cluster environment variables", slog.String("cluster", t.cluster), slog.Int("count", appliedCount))
+		}
+		if len(skipped) > 0 {
+			t.logger.WarnContext(ctx, "Skipped protected cluster environment variables", slog.String("cluster", t.cluster), slog.Any("variables", skipped))
+		}
+	}
+	return run()
 }
 
 func (t *TaskRunner) executeTask(ctx context.Context, task *workflowsv1.Task) (*taskExecutionContext, error) {
@@ -675,46 +721,42 @@ type taskProgressIndicator struct {
 // indicator for a job.
 type ProgressTracker interface {
 	// Add increments this indicator's total work count by n.
-	// Requires the task execution context passed to ExecutableTask.Execute; safe for concurrent use within a task.
-	Add(context.Context, uint64) error
+	// Safe for concurrent use inside a task; does nothing outside a task context.
+	Add(context.Context, uint64)
 
 	// Done increments this indicator's completed work count by n.
-	// Requires the task execution context passed to ExecutableTask.Execute; safe for concurrent use within a task.
-	Done(context.Context, uint64) error
+	// Safe for concurrent use inside a task; does nothing outside a task context.
+	Done(context.Context, uint64)
 }
 
-// progressTracker is an intermediate facade struct which allows us to delay eventual errors, e.g. due to a context
-// without a taskExecutionContext to the actual calls to Add and Done, allowing for a more convenient API.
 type progressTracker struct {
 	label string
 }
 
-func (p *progressTracker) Add(ctx context.Context, n uint64) error {
-	progress, err := p.getProgressUpdate(ctx)
-	if err != nil {
-		return err
+func (p *progressTracker) Add(ctx context.Context, n uint64) {
+	progress := p.getProgressUpdate(ctx)
+	if progress == nil {
+		return
 	}
 	progress.mutex.Lock()
 	defer progress.mutex.Unlock()
 	progress.total += n
-	return nil
 }
 
-func (p *progressTracker) Done(ctx context.Context, n uint64) error {
-	progress, err := p.getProgressUpdate(ctx)
-	if err != nil {
-		return err
+func (p *progressTracker) Done(ctx context.Context, n uint64) {
+	progress := p.getProgressUpdate(ctx)
+	if progress == nil {
+		return
 	}
 	progress.mutex.Lock()
 	defer progress.mutex.Unlock()
 	progress.done += n
-	return nil
 }
 
-func (p *progressTracker) getProgressUpdate(ctx context.Context) (*taskProgressIndicator, error) {
+func (p *progressTracker) getProgressUpdate(ctx context.Context) *taskProgressIndicator {
 	executionContext := getTaskExecutionContext(ctx)
 	if executionContext == nil {
-		return nil, errors.New("cannot track progress without a task execution context")
+		return nil
 	}
 
 	// avoid concurrent access to the progress indicators in case multiple goroutines are used within a task
@@ -722,20 +764,20 @@ func (p *progressTracker) getProgressUpdate(ctx context.Context) (*taskProgressI
 	defer executionContext.progressMutex.Unlock()
 	progress, found := executionContext.progressIndicators[p.label]
 	if !found {
-		progress = &taskProgressIndicator{label: p.label, mutex: sync.Mutex{}}
+		progress = &taskProgressIndicator{label: p.label}
 		executionContext.progressIndicators[p.label] = progress
 	}
-	return progress, nil
+	return progress
 }
 
-// DefaultProgress returns the unnamed ProgressTracker for tracking overall job progress.
-// Call Add and Done with a task execution context to record updates.
+// DefaultProgress returns the unnamed ProgressTracker for overall job progress.
+// Add and Done record updates inside a task context and do nothing outside one.
 func DefaultProgress() ProgressTracker {
 	return &progressTracker{}
 }
 
-// Progress returns a ProgressTracker identified by label for tracking a named job progress indicator.
-// Call Add and Done with a task execution context to record updates.
+// Progress returns a ProgressTracker identified by label for a named job progress indicator.
+// Add and Done record updates inside a task context and do nothing outside one.
 func Progress(label string) ProgressTracker {
 	return &progressTracker{label: label}
 }

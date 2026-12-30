@@ -131,6 +131,16 @@ func (s *taskClientStubServer) GetCluster(_ context.Context, req *workflowsv1.Ge
 	return workflowsv1.Cluster_builder{Slug: slug, DisplayName: "Default"}.Build(), nil
 }
 
+func (s *taskClientStubServer) GetClusterRunnerEnvironment(_ context.Context, req *workflowsv1.GetClusterRunnerEnvironmentRequest) (*workflowsv1.GetClusterRunnerEnvironmentResponse, error) {
+	slug := req.GetClusterSlug()
+	if slug == "" {
+		slug = "default-cluster"
+	}
+	return workflowsv1.GetClusterRunnerEnvironmentResponse_builder{
+		Cluster: workflowsv1.Cluster_builder{Slug: slug, DisplayName: "Default"}.Build(),
+	}.Build(), nil
+}
+
 func (s *taskClientStubServer) GetDataset(ctx context.Context, req *datasetsv1.GetDatasetRequest) (*datasetsv1.Dataset, error) {
 	if err := s.recordAuth(ctx, &s.datasetAuths, func() { s.requestedDataset = req.GetSlug() }); err != nil {
 		return nil, err
@@ -279,7 +289,7 @@ func TestTaskRunner_TaskClientsEndToEnd(t *testing.T) {
 	stub.mu.Lock()
 	defer stub.mu.Unlock()
 	assert.Equal(t, []string{"Bearer task-runner-key", "Bearer task-runner-key"}, stub.datasetAuths)
-	assert.Equal(t, []string{"Bearer task-runner-key", "Bearer task-runner-key"}, stub.storageAuths)
+	assert.Equal(t, []string{"Bearer task-runner-key"}, stub.storageAuths, "second task must reuse the cached storage access session")
 	assert.Equal(t, []string{"Bearer task-runner-key", "Bearer task-runner-key"}, stub.jobAuths)
 	assert.Equal(t, "open_data.copernicus.sentinel2_msi", stub.requestedDataset)
 	require.NotNil(t, stub.submittedReq)
