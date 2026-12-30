@@ -23,6 +23,7 @@ type Options struct {
 	MeterProvider             metric.MeterProvider
 	DisableTelemetry          bool
 	DisableClusterEnvironment bool
+	DisableCache              bool
 
 	NamedCaches []NamedCache
 }
@@ -61,6 +62,16 @@ func WithDisableTelemetry() Option {
 func WithDisableClusterEnvironment() Option {
 	return func(cfg *Options) {
 		cfg.DisableClusterEnvironment = true
+	}
+}
+
+// WithDisableCache disables the default job-scoped cache on a TaskRunner.
+// Tasks calling cache.Default(ctx) or cache.Named(ctx, ...) receive an error wrapping cache.ErrNoCache,
+// and cache.Names(ctx) returns an empty slice.
+// Cannot be combined with WithCache, WithNamedCache, WithCustomCache, or WithNamedCustomCache.
+func WithDisableCache() Option {
+	return func(cfg *Options) {
+		cfg.DisableCache = true
 	}
 }
 

@@ -2,7 +2,6 @@ package workflows
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -18,6 +17,7 @@ import (
 	obslogger "github.com/tilebox/tilebox-go/observability/logger"
 	tileboxv1 "github.com/tilebox/tilebox-go/protogen/tilebox/v1"
 	workflowsv1 "github.com/tilebox/tilebox-go/protogen/workflows/v1"
+	storage "github.com/tilebox/tilebox-go/storage/v1"
 	"github.com/tilebox/tilebox-go/workflows/v1/cache"
 	"github.com/tilebox/tilebox-go/workflows/v1/runner"
 	"github.com/tilebox/tilebox-go/workflows/v1/subtask"
@@ -114,13 +114,18 @@ func newTaskRunnerMetrics(meter metric.Meter) (*taskRunnerMetrics, error) {
 	}, nil
 }
 
+type registeredTask struct {
+	prototype ExecutableTask
+	embed     automationEmbed
+}
+
 // TaskRunner executes tasks.
 //
 // Documentation: https://docs.tilebox.com/workflows/concepts/task-runners
 type TaskRunner struct {
 	pollingRunner   *PollingTaskRunner
 	service         TaskService
-	taskDefinitions map[taskIdentifier]ExecutableTask
+	taskDefinitions map[taskIdentifier]registeredTask
 	caches          *cache.Registry
 	clients         taskClients
 	clusterEnv      *ClusterRunnerEnvironment
@@ -207,7 +212,7 @@ func newTaskRunnerWithConfig(ctx context.Context, cfg taskRunnerConfig, options 
 
 	taskRunner := &TaskRunner{
 		service:         cfg.service,
-		taskDefinitions: make(map[taskIdentifier]ExecutableTask),
+		taskDefinitions: make(map[taskIdentifier]registeredTask),
 		caches:          caches,
 		clients:         clients,
 		clusterEnv:      clusterEnv,
@@ -223,6 +228,13 @@ func newTaskRunnerWithConfig(ctx context.Context, cfg taskRunnerConfig, options 
 }
 
 func resolveRunnerCaches(opts *runner.Options, storageClient cache.BucketClient) (*cache.Registry, error) {
+	if opts.DisableCache {
+		if len(opts.NamedCaches) > 0 {
+			return nil, errors.New("runner.WithDisableCache cannot be combined with cache options")
+		}
+		return cache.NewRegistry(nil, nil)
+	}
+
 	if len(opts.NamedCaches) == 0 {
 		return cache.NewRegistry(map[string]cache.Target{
 			cache.DefaultName: cache.URI(cache.DefaultURI),
@@ -264,8 +276,8 @@ func (t *TaskRunner) Close() error {
 //
 // Returns: The registered task and true if found, or nil and false otherwise.
 func (t *TaskRunner) GetRegisteredTask(identifier TaskIdentifier) (ExecutableTask, bool) {
-	registeredTask, found := t.taskDefinitions[taskIdentifier{name: identifier.Name(), version: identifier.Version()}]
-	return registeredTask, found
+	registered, found := t.taskDefinitions[taskIdentifier{name: identifier.Name(), version: identifier.Version()}]
+	return registered.prototype, found
 }
 
 // RegisterTasks registers one or more ExecutableTask prototypes with the runner.
@@ -287,6 +299,7 @@ func isEmpty(id *tileboxv1.ID) bool {
 // RunForever polls for and executes tasks until ctx is canceled or an OS shutdown signal (SIGINT or SIGTERM) is received.
 // If a task is running during shutdown, its final result is reported before returning.
 // Cluster environment variables loaded at runner creation apply for the duration of RunForever and restore on return.
+// Values attached to ctx with context.WithValue are preserved and accessible inside ExecutableTask.Execute.
 //
 // Returns: Nil on context cancellation, deadline expiration, or shutdown signal.
 func (t *TaskRunner) RunForever(ctx context.Context) error {
@@ -300,6 +313,7 @@ func (t *TaskRunner) RunForever(ctx context.Context) error {
 
 // RunAll executes available tasks until the cluster has no runnable work left or ctx is canceled.
 // Cluster environment variables loaded at runner creation apply for the duration of RunAll and restore on return.
+// Values attached to ctx with context.WithValue are preserved and accessible inside ExecutableTask.Execute.
 //
 // Returns: Nil once idle or canceled.
 func (t *TaskRunner) RunAll(ctx context.Context) error {
@@ -311,8 +325,8 @@ func (t *TaskRunner) RunAll(ctx context.Context) error {
 
 func (t *TaskRunner) TaskIdentifiers() []*workflowsv1.TaskIdentifier {
 	identifiers := make([]*workflowsv1.TaskIdentifier, 0, len(t.taskDefinitions))
-	for _, task := range t.taskDefinitions {
-		identifier := identifierFromTask(task)
+	for _, registered := range t.taskDefinitions {
+		identifier := identifierFromTask(registered.prototype)
 		identifiers = append(identifiers, workflowsv1.TaskIdentifier_builder{
 			Name:    identifier.Name(),
 			Version: identifier.Version(),
@@ -381,7 +395,7 @@ func (t *TaskRunner) executeTask(ctx context.Context, task *workflowsv1.Task) (*
 		return nil, errors.New("task workflow ID must be nonzero")
 	}
 	identifier := NewTaskIdentifier(task.GetIdentifier().GetName(), task.GetIdentifier().GetVersion())
-	taskPrototype, found := t.GetRegisteredTask(identifier)
+	registered, found := t.taskDefinitions[taskIdentifier{name: identifier.Name(), version: identifier.Version()}]
 	if !found {
 		return nil, fmt.Errorf("task %s is not registered on this runner", task.GetIdentifier().GetName())
 	}
@@ -399,20 +413,6 @@ func (t *TaskRunner) executeTask(ctx context.Context, task *workflowsv1.Task) (*
 			slog.String("task", identifier.Name()),
 			slog.String("version", identifier.Version()),
 		)
-		taskStruct := reflect.New(reflect.ValueOf(taskPrototype).Elem().Type()).Interface().(ExecutableTask)
-
-		_, isProtobuf := taskStruct.(proto.Message)
-		if isProtobuf {
-			err := proto.Unmarshal(task.GetInput(), taskStruct.(proto.Message))
-			if err != nil {
-				return nil, fmt.Errorf("failed to unmarshal protobuf task: %w", err)
-			}
-		} else {
-			err := json.Unmarshal(task.GetInput(), taskStruct)
-			if err != nil {
-				return nil, fmt.Errorf("failed to unmarshal json task: %w", err)
-			}
-		}
 
 		log := t.logger.With(
 			slog.String("job_id", task.GetJob().GetId().AsUUID().String()),
@@ -435,6 +435,12 @@ func (t *TaskRunner) executeTask(ctx context.Context, task *workflowsv1.Task) (*
 				t.metrics.taskExecutionDurationMetric.Record(ctx, time.Since(beforeTime).Seconds(), taskMetricAttributes, metric.WithAttributes(attribute.String("state", "failed")))
 			}
 		}()
+
+		taskStruct := reflect.New(reflect.ValueOf(registered.prototype).Elem().Type()).Interface().(ExecutableTask)
+
+		if err := unmarshalTaskInput(taskStruct, registered.embed, task.GetInput()); err != nil {
+			return nil, err
+		}
 
 		t.metrics.taskInputSizeMetric.Record(ctx, int64(len(task.GetInput())), taskMetricAttributes)
 		t.metrics.tasksExecutedMetric.Add(ctx, 1, taskMetricAttributes)
@@ -469,8 +475,23 @@ func (t *TaskRunner) executeTask(ctx context.Context, task *workflowsv1.Task) (*
 // context is cancelled, which indicates that the execution of the task is finished.
 // registerTask makes the task runner aware of a task.
 func (t *TaskRunner) registerTask(task ExecutableTask) error {
+	if isNilValue(task) {
+		return errors.New("cannot register nil task")
+	}
+	rt := reflect.TypeOf(task)
+	if rt.Kind() != reflect.Pointer || rt.Elem().Kind() != reflect.Struct {
+		return fmt.Errorf("task %T must be a pointer to a struct", task)
+	}
+	embed, err := findAutomationEmbed(task)
+	if err != nil {
+		return err
+	}
+	fresh := reflect.New(rt.Elem()).Interface()
+	if protoMsg, isProtobuf := fresh.(proto.Message); isProtobuf && !protoMsg.ProtoReflect().IsValid() {
+		return fmt.Errorf("protobuf task %T must embed its proto.Message by value, not pointer", task)
+	}
 	identifier := identifierFromTask(task)
-	err := ValidateIdentifier(identifier)
+	err = ValidateIdentifier(identifier)
 	if err != nil {
 		return err
 	}
@@ -483,7 +504,7 @@ func (t *TaskRunner) registerTask(task ExecutableTask) error {
 			identifier.Version(),
 		)
 	}
-	t.taskDefinitions[key] = task
+	t.taskDefinitions[key] = registeredTask{prototype: task, embed: embed}
 	return nil
 }
 
@@ -608,6 +629,21 @@ func GetCurrentCluster(ctx context.Context) (string, error) {
 //
 // Returns: A FutureTask handle usable in subtask.WithDependencies for later subtasks in the same execution, or an error if ctx is not a task execution context, task is nil or invalid, or a dependency is invalid.
 func SubmitSubtask(ctx context.Context, task Task, options ...subtask.SubmitOption) (subtask.FutureTask, error) {
+	return submitSubtask(ctx, task, subtaskStorageLocationResolver(ctx), options...)
+}
+
+func subtaskStorageLocationResolver(ctx context.Context) func(slug string) (uuid.UUID, error) {
+	storageClient := resolveTaskClient(ctx,
+		func(c *taskClients) *storage.Client { return c.storage },
+		func() *storage.Client { return nil },
+	)
+	if storageClient == nil {
+		return nil
+	}
+	return storageLocationResolver(ctx, storageClient)
+}
+
+func submitSubtask(ctx context.Context, task Task, resolveLocation func(slug string) (uuid.UUID, error), options ...subtask.SubmitOption) (subtask.FutureTask, error) {
 	executionContext := getTaskExecutionContext(ctx)
 	if executionContext == nil {
 		return 0, errors.New("cannot submit subtask without task execution context")
@@ -623,47 +659,9 @@ func SubmitSubtask(ctx context.Context, task Task, options ...subtask.SubmitOpti
 		option(opts)
 	}
 
-	var subtaskInput []byte
-	var err error
-
-	if task == nil {
-		return 0, errors.New("cannot submit nil task")
-	}
-	taskProto, isProtobuf := task.(proto.Message)
-	if isProtobuf {
-		subtaskInput, err = proto.Marshal(taskProto)
-		if err != nil {
-			return 0, fmt.Errorf("failed to marshal protobuf task: %w", err)
-		}
-	} else {
-		subtaskInput, err = json.Marshal(task)
-		if err != nil {
-			return 0, fmt.Errorf("failed to marshal task: %w", err)
-		}
-	}
-
-	identifier := identifierFromTask(task)
-	err = ValidateIdentifier(identifier)
+	prepared, err := prepareSubmittedTask(task)
 	if err != nil {
-		return 0, fmt.Errorf("subtask has invalid task identifier: %w", err)
-	}
-
-	executionContext.subtasksMutex.Lock()
-	defer executionContext.subtasksMutex.Unlock()
-	if len(executionContext.subtasks) >= math.MaxUint32 {
-		return 0, errors.New("too many subtasks")
-	}
-	newTaskIndex := uint32(len(executionContext.subtasks)) //nolint:gosec // we checked that we don't overflow
-
-	var dependencies []uint32
-	if len(opts.Dependencies) >= 1 {
-		dependencies = make([]uint32, 0, len(opts.Dependencies))
-		for _, futureTask := range opts.Dependencies {
-			if uint32(futureTask) >= newTaskIndex { // the new index is the last task, so no larger indices than that can exist
-				return 0, fmt.Errorf("invalid dependency: future task %d doesn't exist", futureTask)
-			}
-			dependencies = append(dependencies, uint32(futureTask))
-		}
+		return 0, err
 	}
 
 	var workflowID uuid.UUID
@@ -674,9 +672,41 @@ func SubmitSubtask(ctx context.Context, task Task, options ...subtask.SubmitOpti
 		}
 	}
 
+	// Validate dependencies before performing any network lookups.
+	executionContext.subtasksMutex.Lock()
+	if len(executionContext.subtasks) >= math.MaxUint32 {
+		executionContext.subtasksMutex.Unlock()
+		return 0, errors.New("too many subtasks")
+	}
+	currentLen := uint32(len(executionContext.subtasks)) //nolint:gosec // checked above
+	var dependencies []uint32
+	if len(opts.Dependencies) >= 1 {
+		dependencies = make([]uint32, 0, len(opts.Dependencies))
+		for _, futureTask := range opts.Dependencies {
+			if uint32(futureTask) >= currentLen {
+				executionContext.subtasksMutex.Unlock()
+				return 0, fmt.Errorf("invalid dependency: future task %d doesn't exist", futureTask)
+			}
+			dependencies = append(dependencies, uint32(futureTask))
+		}
+	}
+	executionContext.subtasksMutex.Unlock()
+
+	subtaskInput, err := prepared.finalize(resolveLocation)
+	if err != nil {
+		return 0, err
+	}
+
+	executionContext.subtasksMutex.Lock()
+	defer executionContext.subtasksMutex.Unlock()
+	if len(executionContext.subtasks) >= math.MaxUint32 {
+		return 0, errors.New("too many subtasks")
+	}
+	newTaskIndex := uint32(len(executionContext.subtasks)) //nolint:gosec // we checked that we don't overflow
+
 	sub := &futureTask{
 		clusterSlug:  opts.ClusterSlug,
-		identifier:   identifier,
+		identifier:   prepared.identifier,
 		workflowID:   workflowID,
 		input:        subtaskInput,
 		dependencies: dependencies,
@@ -697,9 +727,10 @@ func SubmitSubtask(ctx context.Context, task Task, options ...subtask.SubmitOpti
 //
 // Returns: Handles for all queued subtasks. On error, returns the handles queued before the failure alongside the error.
 func SubmitSubtasks(ctx context.Context, tasks []Task, options ...subtask.SubmitOption) ([]subtask.FutureTask, error) {
+	resolveLocation := subtaskStorageLocationResolver(ctx)
 	futureTasks := make([]subtask.FutureTask, 0, len(tasks))
 	for _, task := range tasks {
-		futureTask, err := SubmitSubtask(ctx, task, options...)
+		futureTask, err := submitSubtask(ctx, task, resolveLocation, options...)
 		if err != nil {
 			return futureTasks, err
 		}

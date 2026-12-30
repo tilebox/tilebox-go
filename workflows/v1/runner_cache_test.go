@@ -301,4 +301,78 @@ func TestTaskRunner_DefaultLazyHostedCacheAndOptions(t *testing.T) {
 		err = c.Set(t.Context(), "k", "v")
 		require.ErrorContains(t, err, "without a storage client")
 	})
+
+	t.Run("runner.WithDisableCache disables default cache without storage RPCs and rejects conflicting cache options", func(t *testing.T) {
+		var sessionCalls atomic.Int32
+		storageClient := &stubStorageAccessClient{
+			fn: func(_ context.Context, _ string, _ storage.AccessPermission) (*storage.AccessSession, error) {
+				sessionCalls.Add(1)
+				return nil, errors.New("storage RPC must not be called when cache is disabled")
+			},
+		}
+
+		taskRunner, err := newTaskRunnerWithConfig(t.Context(), taskRunnerConfig{
+			service:       mockTaskService{},
+			clusterClient: clusterClient,
+			clients:       taskClients{storage: storageClient.storageClient()},
+			tracer:        tracer,
+		},
+			runner.WithDisableCache(),
+			runner.WithDisableCache(), // idempotent
+		)
+		require.NoError(t, err)
+		defer func() { require.NoError(t, taskRunner.Close()) }()
+		require.NoError(t, taskRunner.RegisterTasks(&disabledCacheCheckTask{}))
+
+		resp, err := taskRunner.ExecuteTask(t.Context(), workflowsv1.Task_builder{
+			Id: tileboxv1.NewUUID(uuid.New()),
+			Identifier: workflowsv1.TaskIdentifier_builder{
+				Name:    "disabledCacheCheckTask",
+				Version: "v0.0",
+			}.Build(),
+			Input: []byte("{}"),
+			Job:   workflowsv1.Job_builder{Id: tileboxv1.NewUUID(uuid.New())}.Build(),
+		}.Build())
+		require.NoError(t, err)
+		require.NotNil(t, resp.GetComputedTask(), "failed task: %v", resp.GetFailedTask())
+		assert.Zero(t, sessionCalls.Load())
+
+		for _, conflicting := range []runner.Option{
+			runner.WithCache("tbx://workflow-cache"),
+			runner.WithNamedCache("scratch", "tbx://scratch"),
+			runner.WithCustomCache(cache.Memory()),
+			runner.WithNamedCustomCache("scratch", cache.Memory()),
+		} {
+			_, err := newTaskRunner(t.Context(), mockTaskService{}, clusterClient, tracer,
+				runner.WithDisableCache(),
+				conflicting,
+			)
+			require.ErrorContains(t, err, "WithDisableCache")
+
+			_, err = newTaskRunner(t.Context(), mockTaskService{}, clusterClient, tracer,
+				conflicting,
+				runner.WithDisableCache(),
+			)
+			require.ErrorContains(t, err, "WithDisableCache")
+		}
+	})
+}
+
+type disabledCacheCheckTask struct{}
+
+func (t *disabledCacheCheckTask) Execute(ctx context.Context) error {
+	names, err := cache.Names(ctx)
+	if err != nil {
+		return err
+	}
+	if len(names) != 0 {
+		return errors.New("expected empty cache names")
+	}
+	if _, err := cache.Default(ctx); !errors.Is(err, cache.ErrNoCache) {
+		return errors.New("expected cache.ErrNoCache from cache.Default")
+	}
+	if _, err := cache.Named(ctx, "scratch"); !errors.Is(err, cache.ErrNoCache) {
+		return errors.New("expected cache.ErrNoCache from cache.Named")
+	}
+	return nil
 }

@@ -64,17 +64,24 @@ func NewClient(rpcClient *connect.Client, options ...ClientOption) *Client {
 	workflowService := newWorkflowService(workflowConnectClient, tracer)
 	automationService := &automationService{automationClient: automationConnectClient, tracer: tracer}
 	telemetryEndpoint, _ := clientconfig.Lookup(rpcClient)
+	datasetsClient := datasets.NewClient(rpcClient, datasetsOptions...)
+	storageClient := storage.NewClient(rpcClient, storageOptions...)
 
 	return &Client{
-		Jobs:                 &jobClient{service: newJobService(jobConnectClient, tracer), telemetryService: newTelemetryService(telemetryConnectClient, tracer), workflowService: workflowService},
+		Jobs: &jobClient{
+			service:          newJobService(jobConnectClient, tracer),
+			telemetryService: newTelemetryService(telemetryConnectClient, tracer),
+			workflowService:  workflowService,
+			storageClient:    storageClient,
+		},
 		Clusters:             &clusterClient{service: workflowService},
 		Workflows:            &workflowClient{service: workflowService},
-		Automations:          &automationClient{service: automationService},
+		Automations:          &automationClient{service: automationService, workflowService: workflowService},
 		EnvironmentVariables: &environmentVariableClient{service: workflowsv1connect.NewResourceServiceClient(rpcClient), tracer: tracer},
 
 		taskService:       newTaskService(taskConnectClient, tracer),
-		datasetsClient:    datasets.NewClient(rpcClient, datasetsOptions...),
-		storageClient:     storage.NewClient(rpcClient, storageOptions...),
+		datasetsClient:    datasetsClient,
+		storageClient:     storageClient,
 		telemetryEndpoint: telemetryEndpoint,
 		disableTracing:    cfg.disableTracing,
 	}
@@ -99,6 +106,7 @@ func NewClient(rpcClient *connect.Client, options ...ClientOption) *Client {
 //   - runner.WithDisableMetrics: disables OpenTelemetry metrics for the runner.
 //   - runner.WithDisableTelemetry: disables automatic Tilebox OTLP trace and log export.
 //   - runner.WithDisableClusterEnvironment: disables automatic cluster environment variable loading.
+//   - runner.WithDisableCache: disables the default job-scoped cache; cannot be combined with cache options.
 //   - runner.WithCache: configures the default job-scoped cache from a Tilebox Storage URI.
 //   - runner.WithNamedCache: registers a named job-scoped cache from a Tilebox Storage URI.
 //   - runner.WithCustomCache: configures the default job-scoped cache from a cache.Target.

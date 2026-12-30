@@ -1055,3 +1055,43 @@ func TestExecuteTaskSubtaskWorkflowScopeInheritance(t *testing.T) {
 		require.EqualError(t, err, "task workflow ID must be nonzero")
 	})
 }
+
+type testRunnerContextValueKey struct{}
+
+type testContextValueTask struct{}
+
+func (t *testContextValueTask) Identifier() TaskIdentifier {
+	return NewTaskIdentifier("tilebox.com/test/ContextValueTask", "v1.0")
+}
+
+func (t *testContextValueTask) Execute(ctx context.Context) error {
+	if got, ok := ctx.Value(testRunnerContextValueKey{}).(func(string)); ok {
+		got("preserved")
+	}
+	return nil
+}
+
+func TestTaskRunnerPreservesContextValues(t *testing.T) {
+	service := &mockMinimalTaskService{
+		nextTask: workflowsv1.Task_builder{
+			Id: tileboxv1.NewUUID(uuid.New()),
+			Identifier: workflowsv1.TaskIdentifier_builder{
+				Name:    "tilebox.com/test/ContextValueTask",
+				Version: "v1.0",
+			}.Build(),
+			Input: []byte("{}"),
+			Job:   workflowsv1.Job_builder{Id: tileboxv1.NewUUID(uuid.New())}.Build(),
+		}.Build(),
+	}
+	tracer := noop.NewTracerProvider().Tracer("")
+	taskRunner, err := newTaskRunner(t.Context(), service, &clusterClient{service: &mockClusterService{}}, tracer)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, taskRunner.Close()) }()
+	require.NoError(t, taskRunner.RegisterTasks(&testContextValueTask{}))
+
+	var observed string
+	ctx := context.WithValue(t.Context(), testRunnerContextValueKey{}, func(v string) { observed = v })
+	require.NoError(t, taskRunner.RunAll(ctx))
+	assert.Equal(t, "preserved", observed)
+	assert.Len(t, service.computedTasks, 1)
+}
